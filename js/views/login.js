@@ -1,8 +1,8 @@
-import { auth, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, deleteUser, signOut } from "../fb.js?v=20261215c";
-import { bootstrapAvailable, bootstrapAdmin } from "../data.js?v=20261215c";
-import { esc, $ } from "../utils.js?v=20261215c";
-import { toast, busy, friendlyError } from "../ui.js?v=20261215c";
-import { APP_SETTINGS } from "../firebase-config.js?v=20261215c";
+import { auth, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, deleteUser, signOut } from "../fb.js?v=20261215d";
+import { bootstrapAvailable, bootstrapAdmin } from "../data.js?v=20261215d";
+import { esc, $ } from "../utils.js?v=20261215d";
+import { toast, busy, friendlyError } from "../ui.js?v=20261215d";
+import { APP_SETTINGS } from "../firebase-config.js?v=20261215d";
 
 export default async function login(root, { msg } = {}) {
   let role = "";

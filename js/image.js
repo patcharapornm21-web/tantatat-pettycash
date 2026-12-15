@@ -1,5 +1,5 @@
 // บีบอัดรูปใบเสร็จด้วย <canvas> ให้ ≤ maxKB (WebP ก่อน ถ้าเบราว์เซอร์ไม่รองรับใช้ JPEG)
-import { APP_SETTINGS } from "./firebase-config.js?v=20261215c";
+import { APP_SETTINGS } from "./firebase-config.js?v=20261215d";
 
 const approxBytes = (dataUrl) => Math.floor((dataUrl.length - dataUrl.indexOf(",") - 1) * 0.75);
 

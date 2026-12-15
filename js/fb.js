@@ -9,7 +9,7 @@ import {
   onSnapshot, query, where, orderBy, limit, increment, serverTimestamp,
   writeBatch, runTransaction, arrayUnion,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { firebaseConfig } from "./firebase-config.js?v=20261215c";
+import { firebaseConfig } from "./firebase-config.js?v=20261215d";
 
 export const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);

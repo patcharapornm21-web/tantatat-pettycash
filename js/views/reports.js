@@ -1,8 +1,8 @@
-import { getUserSignature } from "../data.js?v=20261215c";
-import { itemPay, esc, baht, money, round2, branchLabel, isOpen, shortDate, thDate, thMonth, lastMonths, curMonth, statusChip, STATUS, toCSV, downloadFile, $, $$ } from "../utils.js?v=20261215c";
-import { pageHeader, toast, busy, friendlyError, confirmDialog, openModal } from "../ui.js?v=20261215c";
-import { fetchReportRequests, purgeRequests } from "../data.js?v=20261215c";
-import { APP_SETTINGS } from "../firebase-config.js?v=20261215c";
+import { getUserSignature } from "../data.js?v=20261215d";
+import { itemPay, esc, baht, money, round2, branchLabel, isOpen, shortDate, thDate, thMonth, lastMonths, curMonth, statusChip, STATUS, toCSV, downloadFile, $, $$ } from "../utils.js?v=20261215d";
+import { pageHeader, toast, busy, friendlyError, confirmDialog, openModal } from "../ui.js?v=20261215d";
+import { fetchReportRequests, purgeRequests, getReplenishmentsByIds } from "../data.js?v=20261215d";
+import { APP_SETTINGS } from "../firebase-config.js?v=20261215d";
 
 const COLORS = ["#0ea5e9", "#0d9488", "#6366f1", "#f59e0b", "#e11d48", "#7c3aed", "#22c55e", "#64748b"];
 
@@ -140,6 +140,9 @@ export default async function view(root, ctx) {
     const live = { [ctx.profile.uid]: ctx.profile.signature || "" };
     const need = new Set(); L.forEach(({ r }) => { if (!r.requesterSig && r.requesterUid) need.add(r.requesterUid); if (!r.approverSig && r.decidedBy && ["approved", "replenished"].includes(r.status)) need.add(r.decidedBy); });
     await Promise.all([...need].filter((u) => !(u in live) && ctx.role === "accounting").map(async (u) => { live[u] = await getUserSignature(u); }));
+    // รอบการโอนชดเชยที่เกี่ยวข้องกับรายการในใบสรุป → แสดง "ยอดโอนจริง" (อาจต่างจากยอดรายการ เพราะเลือกโอนบางรายการ/ปรับยอด)
+    const ridOf = (r, i) => (r.paidItems && r.paidItems[i]) || (r.status === "replenished" && !(r.paidItems && Object.keys(r.paidItems).length) ? r.replenishId : "") || "";
+    const rounds = await getReplenishmentsByIds(L.map(({ r, it, i }) => ridOf(r, i)).filter(Boolean));
     const reqSig = (r) => r.requesterSig || live[r.requesterUid] || "";
     const apprSig = (r) => r.approverSig || (["approved", "replenished"].includes(r.status) ? live[r.decidedBy] || "" : "");
     const dmy = (t) => { const x = new Date(t); return x.toLocaleDateString("en-GB").replace(/\/\d{4}$/, (y) => "/" + (+y.slice(1) + 543)); };
@@ -164,6 +167,19 @@ export default async function view(root, ctx) {
         <table><thead><tr><th>ลำดับ</th><th>วันที่</th><th>ผู้ขอเบิก</th><th>Supplier</th><th>รูปแบบเอกสาร</th><th>หมวดหมู่</th><th>รายการ</th><th class="r">จำนวนเงิน (฿)</th><th>เลขที่ PC</th><th>หมายเหตุ</th></tr></thead><tbody>
         ${rows.map((x, i) => `<tr><td class="c">${i + 1}</td><td class="c">${shortDate(x.it.date || x.r.date)}</td><td>${esc(x.it.requester || x.r.requesterName)}</td><td>${esc(x.it.supplier || "-")}</td><td>${esc(x.it.docType || "-")}</td><td>${esc(x.it.category)}</td><td>${esc(x.it.desc || "")}</td><td class="r"><b>${money(x.it.amount)}</b></td><td class="c">${esc(x.r.docNo)}</td><td>${esc(x.it.note || "")}${x.it.wht ? ` (WHT ${x.it.wht.rate}%)` : ""}</td></tr>`).join("")}</tbody></table>
         <div class="tot"><span>รวมค่าใช้จ่ายทั้งหมด ${rows.length} รายการ</span><b>${money(sum)} บาท</b></div>
+        ${(() => {
+          const by = new Map(); let wait = 0;
+          rows.forEach((x) => { const rid = ridOf(x.r, x.i), pm = itemPay(x.r, x.i);
+            if (pm.paid) { const k = rid || "d:" + pm.date; const g = by.get(k) || { rid, date: pm.date, amt: 0, docs: new Set() }; g.amt += x.it.amount || 0; g.docs.add(x.r.docNo); by.set(k, g); }
+            else if (x.r.status === "approved") wait += x.it.amount || 0; });
+          if (!by.size && !wait) return "";
+          const list = [...by.values()].sort((a, b) => (a.date || "").localeCompare(b.date || ""));
+          const rd = (g) => rounds[g.rid];
+          const tot = list.reduce((t, g) => t + (rd(g) ? rd(g).amount : g.amt), 0);
+          return `<table class="xf"><thead><tr><th>โอนชดเชยวันที่</th><th>เลขที่เอกสาร</th><th class="r">ยอดตามรายการในใบสรุปนี้</th><th class="r">ยอดโอนจริงของรอบ</th></tr></thead><tbody>
+            ${list.map((g) => `<tr><td class="c">${g.date ? esc(thDate(g.date)) : "-"}</td><td>${esc([...g.docs].join(", "))}</td><td class="r">${money(g.amt)}</td><td class="r"><b>${rd(g) ? money(rd(g).amount) : "-"}</b></td></tr>`).join("")}
+            </tbody><tfoot><tr><td colspan="2" class="r">รวมโอนชดเชยแล้ว</td><td class="r">${money(list.reduce((t, g) => t + g.amt, 0))}</td><td class="r"><b>${money(tot)}</b></td></tr>${wait > 0 ? `<tr><td colspan="2" class="r">อนุมัติแล้ว ค้างโอน</td><td class="r">${money(wait)}</td><td></td></tr>` : ""}</tfoot></table>`;
+        })()}
         <div class="sig">${[["ผู้ขอเบิก", "Requester", reqNames], ["ผู้อนุมัติ (ROM)", "Approver", romNames], ["ผู้รับเอกสาร (บัญชี)", "Accounting", accNames]].map(([a, b, n], si) => `<div><div class="ln">${sigs[si] ? `<img src="${sigs[si]}" alt="">` : ""}</div><div class="nm">${esc(n) || "&nbsp;"}</div><div class="rl">( ${a} / ${b} )</div><div class="dt">วันที่ ${dates[si] || "__ / __ / ____"}</div></div>`).join("")}</div>
         <div class="ft">ระบบเงินสดย่อยดิจิทัล | บริษัท ทันตะทัตถ์ คลินิก จำกัด</div></section>`;
     }).join("");
@@ -173,7 +189,7 @@ export default async function view(root, ctx) {
       .meta{display:flex;gap:10mm;padding:2mm 0;border-bottom:1px solid #999;margin-bottom:2mm}
       table{width:100%;border-collapse:collapse}th{background:#555;color:#fff;padding:2mm;font-size:10px;-webkit-print-color-adjust:exact;print-color-adjust:exact;border:.5pt solid #999}
       td{padding:1.6mm 2mm;border:.5pt solid #bbb;vertical-align:top}tbody tr:nth-child(even){background:#f4f4f4;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-      .r{text-align:right}.c{text-align:center}.tot{display:flex;justify-content:space-between;background:#2b2b2b;color:#fff;padding:3mm 5mm;margin-top:2mm;font-size:13px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+      .r{text-align:right}.c{text-align:center}.xf{width:100%;border-collapse:collapse;margin-top:3mm;font-size:11px}.xf th,.xf td{border:1px solid #999;padding:1.2mm 2mm}.xf th{background:#e5e5e5}.tot{display:flex;justify-content:space-between;background:#2b2b2b;color:#fff;padding:3mm 5mm;margin-top:2mm;font-size:13px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
       .sig{display:flex;gap:10mm;margin-top:14mm;break-inside:avoid}.sig>div{flex:1;text-align:center}.ln{border-bottom:.75pt solid #333;height:14mm;display:flex;align-items:flex-end;justify-content:center}.ln img{max-height:13mm;max-width:90%}
       .nm{font-size:10px;margin-top:1mm;min-height:4mm}.rl{font-weight:700;font-size:10px;margin-top:1mm}.dt{font-size:9px;color:#555;margin-top:1mm}.ft{margin-top:6mm;font-size:8px;color:#999;border-top:1px solid #ddd;padding-top:2mm}</style>`;
     const fonts = `<link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;600;700&display=swap" rel="stylesheet">`;

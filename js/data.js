@@ -9,11 +9,11 @@
 import {
   db, doc, collection, getDoc, getDocs, setDoc, updateDoc, deleteDoc, onSnapshot,
   query, where, orderBy, limit, increment, serverTimestamp, writeBatch, runTransaction, arrayUnion,
-} from "./fb.js?v=20261215c";
-import { makeDocNo, monthKey, round2, STATUS } from "./utils.js?v=20261215c";
-import { LEGACY_DOCS } from "./migrate-data.js?v=20261215c";
-import { APP_SETTINGS } from "./firebase-config.js?v=20261215c";
-import { uploadToCloudinary, cloudinaryEnabled } from "./image.js?v=20261215c";
+} from "./fb.js?v=20261215d";
+import { makeDocNo, monthKey, round2, STATUS } from "./utils.js?v=20261215d";
+import { LEGACY_DOCS } from "./migrate-data.js?v=20261215d";
+import { APP_SETTINGS } from "./firebase-config.js?v=20261215d";
+import { uploadToCloudinary, cloudinaryEnabled } from "./image.js?v=20261215d";
 
 export const summaryRef = () => doc(db, "meta", "summary");
 export const branchRef = (id) => doc(db, "branches", id);
@@ -706,5 +706,12 @@ export async function loadRoundDocNos(r) {
   if (r.docNos && r.docNos.length) return r.docNos;
   const out = [];
   for (const id of r.requestIds || []) { const d = await getDoc(requestRef(id)); out.push(d.exists() ? d.data().docNo : "(ถูกลบแล้ว)"); }
+  return out;
+}
+
+/** อ่านรอบการโอนชดเชยตามรหัส (ใช้ในใบสรุปที่พิมพ์) — อ่านไม่ได้/ไม่พบ = ข้าม */
+export async function getReplenishmentsByIds(ids) {
+  const out = {};
+  await Promise.all([...new Set(ids)].map(async (id) => { try { const d = await getDoc(doc(db, "replenishments", id)); if (d.exists()) out[id] = { id, ...d.data() }; } catch { /* ไม่มีสิทธิ์อ่าน */ } }));
   return out;
 }
