@@ -1,5 +1,5 @@
 import { esc, baht, money, thDate, dateRange, thDateTime, statusChip, STATUS, $, $$ } from "../utils.js";
-import { subRequest, loadReceipts, decideRequest, decideItems, cancelRequest, attachReceipts, deleteRequest } from "../data.js";
+import { subRequest, loadReceipts, decideRequest, decideItems, cancelRequest, attachReceipts, deleteRequest, getReplenishRound, undoReplenish } from "../data.js";
 import { pageHeader, toast, busy, friendlyError, confirmDialog, openModal } from "../ui.js";
 import { viewFile, thumbCell } from "./request-form.js";
 import { openReplenishModal } from "./replenish.js";
@@ -36,6 +36,7 @@ export default async function view(root, ctx, { params }) {
         ${mine && ["returned", "pending", "approved"].includes(st) ? `<a class="btn sky" href="#/new/${r.id}"><span class="material-symbols-outlined">edit</span>แก้ไขและส่งใหม่</a>
         <button class="btn ghost" id="cancel-doc" style="color:var(--bad)"><span class="material-symbols-outlined">block</span>ยกเลิกเอกสาร</button>` : ""}
         ${ctx.role === "accounting" && st !== "replenished" ? `<button class="btn ghost" id="del-doc" style="color:var(--bad)"><span class="material-symbols-outlined">delete</span>ลบเอกสาร</button>` : ""}
+        ${ctx.role === "accounting" && st === "replenished" && r.replenishId ? `<button class="btn ghost" id="undo-repl" style="color:var(--bad)"><span class="material-symbols-outlined">history</span>ยกเลิกการโอนชดเชยรอบนี้</button>` : ""}
         ${ctx.role === "accounting" && st === "approved" ? `<button class="btn ok" id="repl"><span class="material-symbols-outlined">payments</span>โอนชดเชยสาขานี้</button>` : ""}`,
     }) + `
     <div class="grid g-main">
@@ -134,6 +135,20 @@ export default async function view(root, ctx, { params }) {
       m.el.querySelector("#dl-go").onclick = async () => {
         if (m.el.querySelector("#dl-cf").value.trim() !== "ลบ") { m.el.querySelector("#dl-cf").classList.add("err"); return toast("พิมพ์คำว่า “ลบ” เพื่อยืนยัน", "warn"); }
         try { const no = req.docNo; await busy(() => deleteRequest(req.id, ctx.profile), "กำลังลบ…"); m.close(); toast(`ลบ ${esc(no)} แล้ว`, "info"); location.hash = "#/overview"; }
+        catch (e) { console.error(e); toast(friendlyError(e), "err", 8000); }
+      };
+    };
+    const ur = $("#undo-repl");
+    if (ur) ur.onclick = async () => {
+      let rd; try { rd = await busy(() => getReplenishRound(req.replenishId), "กำลังโหลดรอบการโอน…"); } catch (e) { return toast(friendlyError(e), "err", 7000); }
+      if (rd.voided) return toast("รอบนี้ถูกยกเลิกไปแล้ว", "warn");
+      const m = openModal(`<div class="modal-body"><h3 class="modal-title">ยกเลิกการโอนชดเชยรอบนี้</h3>
+        <div class="notice bad"><span class="material-symbols-outlined">warning</span><div class="small">รอบโอนวันที่ <b>${esc(thDate(rd.transferDate))}</b> ยอด <b>${baht(rd.amount)}</b> — ระบบจะ<b>หักยอดคงเหลือสาขาลง ${baht(rd.amount)}</b> และคืนใบเบิกทั้ง ${rd.reqs.length} ใบด้านล่างเป็น “อนุมัติแล้ว (รอชดเชย)” จากนั้นกด “โอนชดเชยสาขานี้” เพื่อเลือกเอกสารและโอนใหม่ได้</div></div>
+        <div class="tbl-wrap" style="max-height:240px;overflow-y:auto;flex-shrink:0"><table class="tbl"><thead><tr><th>เลขที่</th><th>วันที่รายการ</th><th class="r">ยอด</th></tr></thead><tbody>${rd.reqs.map((x) => `<tr><td><b>${esc(x.docNo)}</b></td><td>${esc(dateRange(x))}</td><td class="r num">${money(x.total)}</td></tr>`).join("")}</tbody></table></div>
+        <div class="field"><label for="ur-why">เหตุผล (ไม่บังคับ)</label><input class="inp" id="ur-why" placeholder="เช่น โอนรวมหลายรอบโดยไม่ได้เลือกเอกสาร"></div>
+        <div class="row" style="justify-content:flex-end;gap:.5rem;margin-top:1rem"><button class="btn ghost" data-close>ไม่ยกเลิก</button><button class="btn warn" id="ur-go">ยืนยันยกเลิกการโอนชดเชย</button></div></div>`);
+      m.el.querySelector("#ur-go").onclick = async () => {
+        try { const r2 = await busy(() => undoReplenish(req.replenishId, m.el.querySelector("#ur-why").value.trim(), ctx.profile), "กำลังคืนค่า…"); m.close(); toast(`ยกเลิกการโอนชดเชยแล้ว — คืน ${r2.count} ใบเป็นรอชดเชย หักยอดสาขา ${baht(r2.amount)}`, "ok", 8000); }
         catch (e) { console.error(e); toast(friendlyError(e), "err", 8000); }
       };
     };

@@ -407,6 +407,38 @@ export async function replenish(branchId, amount, note, profile, transferDate = 
   return { count: unpaid.length };
 }
 
+/** ดูรอบการโอนชดเชย: ข้อมูลรอบ + ใบเบิกที่ถูกชดเชยในรอบนั้น */
+export async function getReplenishRound(replenishId) {
+  const rs = await getDoc(doc(db, "replenishments", replenishId));
+  if (!rs.exists()) throw new Error("ไม่พบรอบการโอนชดเชยนี้");
+  const reqs = (await getDocs(query(collection(db, "requests"), where("replenishId", "==", replenishId)))).docs
+    .map((d) => ({ id: d.id, ...d.data() })).filter((r) => r.status === "replenished")
+    .sort((a, b) => (a.docNo || "").localeCompare(b.docNo || ""));
+  return { id: replenishId, ...rs.data(), reqs };
+}
+
+/** ยกเลิกการโอนชดเชยทั้งรอบ (ฝ่ายบัญชี): คืนยอดคงเหลือสาขาลดลงเท่ายอดที่เคยเติม + ใบเบิกในรอบกลับเป็น "อนุมัติแล้ว (รอชดเชย)"
+ *  เพื่อให้เลือกใบแล้วโอนชดเชยใหม่ได้ — ทำใน batch เดียว (สำเร็จทั้งหมดหรือไม่เปลี่ยนเลย) */
+export async function undoReplenish(replenishId, reason, profile) {
+  const rd = await getReplenishRound(replenishId);
+  if (rd.voided) throw new Error("รอบนี้ถูกยกเลิกไปแล้ว");
+  if (!rd.reqs.length) throw new Error("ไม่พบใบเบิกที่อยู่ในรอบนี้ (อาจเป็นรอบเก่าที่ไม่ได้ผูกกับใบเบิก)");
+  const now = Date.now(); const bid = rd.branchId; const amt = round2(rd.amount);
+  const others = (await getDocs(query(collection(db, "replenishments"), where("branchId", "==", bid)))).docs
+    .filter((d) => d.id !== replenishId && !d.data().voided).map((d) => d.data().transferAt || d.data().at || 0);
+  const prevAt = others.length ? Math.max(...others) : null;
+  const batch = writeBatch(db);
+  batch.update(doc(db, "replenishments", replenishId), { voided: true, voidedBy: profile.name, voidedAt: now, voidReason: reason || "" });
+  batch.update(branchRef(bid), { balance: increment(-amt) });
+  batch.update(summaryRef(), { [`${bid}.balance`]: increment(-amt), [`${bid}.lastReplenishAt`]: prevAt });
+  rd.reqs.forEach((r) => batch.update(requestRef(r.id), {
+    status: "approved", replenishId: null, replenishedAt: null, transferDate: null, updatedAt: now,
+    history: arrayUnion({ action: "edited", by: profile.name, role: "accounting", at: now, comment: `ยกเลิกการโอนชดเชยรอบ ${amt.toFixed(2)} บาท (คืนสถานะรอชดเชย)${reason ? " · " + reason : ""}` }),
+  }));
+  await batch.commit();
+  return { count: rd.reqs.length, amount: amt };
+}
+
 // ------------------------------------------------------------------
 //  รายงาน / ล้างข้อมูลเก่า
 // ------------------------------------------------------------------
