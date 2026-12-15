@@ -9,7 +9,7 @@ const COLORS = ["#0ea5e9", "#0d9488", "#6366f1", "#f59e0b", "#e11d48", "#7c3aed"
 export default async function view(root, ctx) {
   const role = ctx.role;
   const months = lastMonths(24);
-  const st = { from: months[2], to: months[0], branchId: "", category: "", status: "ok", data: null, exported: new Set() };
+  const st = { from: months[2], to: months[0], branchId: "", category: "", status: "ok", dFrom: "", dTo: "", data: null, exported: new Set() };
   const branches = () => (role === "accounting" ? Object.values(ctx.summary || {}).filter((b) => b && b.id)
     : role === "approver" ? (ctx.regionBranches || []) : []).filter(isOpen).sort((a, b) => (a.id > b.id ? 1 : -1));
   const monOpts = (sel) => months.map((m) => `<option value="${m}" ${m === sel ? "selected" : ""}>${thMonth(m)}</option>`).join("");
@@ -23,6 +23,8 @@ export default async function view(root, ctx) {
   <div class="card" style="margin-bottom:1.25rem"><div class="filters">
     <div class="field"><label>ตั้งแต่เดือน</label><select class="inp" id="f-from">${monOpts(st.from)}</select></div>
     <div class="field"><label>ถึงเดือน</label><select class="inp" id="f-to">${monOpts(st.to)}</select></div>
+    <div class="field"><label>หรือเลือกช่วงวันที่ — ตั้งแต่</label><input class="inp" type="date" id="f-df"></div>
+    <div class="field"><label>ถึงวันที่</label><input class="inp" type="date" id="f-dt"></div>
     ${role !== "branch" ? `<div class="field"><label>สาขา</label><select class="inp" id="f-br"><option value="">ทุกสาขา${role === "approver" ? "ในเขต" : ""}</option>${branches().map((b) => `<option value="${esc(b.id)}">${esc(branchLabel(b))}</option>`).join("")}</select></div>` : ""}
     <div class="field"><label>หมวดหมู่</label><select class="inp" id="f-cat"><option value="">ทุกหมวด</option>${APP_SETTINGS.categories.map((c) => `<option>${esc(c)}</option>`).join("")}</select></div>
     <div class="field"><label>สถานะ</label><select class="inp" id="f-st"><option value="ok">อนุมัติแล้ว + ชดเชยแล้ว</option><option value="all">ทุกสถานะ</option>${Object.entries(STATUS).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join("")}</select></div>
@@ -38,7 +40,17 @@ export default async function view(root, ctx) {
     return L;
   };
   // แตกเป็นระดับรายการย่อย + กรองหมวดหมู่
-  const lines = () => filtered().flatMap((r) => r.items.map((it, i) => ({ r, it, i }))).filter((x) => !st.category || x.it.category === st.category);
+  const inDates = (it, r) => { const d = it.date || r.date || ""; return (!st.dFrom || d >= st.dFrom) && (!st.dTo || d <= st.dTo); };
+  const lines = () => filtered().flatMap((r) => r.items.map((it, i) => ({ r, it, i }))).filter((x) => (!st.category || x.it.category === st.category) && inDates(x.it, x.r));
+  // ถ้าเลือกช่วงวันที่ → ใช้วันที่ของ "รายการ" เป็นตัวกรอง; ดึงข้อมูลกว้างขึ้น ±1 เดือนเผื่อใบที่เดือนของเอกสารไม่ตรงกับรายการ
+  const shiftM = (ym, n) => { const [y, m] = ym.split("-").map(Number); const d = new Date(y, m - 1 + n, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; };
+  const readDates = () => { st.dFrom = $("#f-df").value || ""; st.dTo = $("#f-dt").value || ""; if (st.dFrom && st.dTo && st.dFrom > st.dTo) [st.dFrom, st.dTo] = [st.dTo, st.dFrom]; };
+  const loadRange = () => {
+    if (!st.dFrom && !st.dTo) { let f = $("#f-from").value, t = $("#f-to").value; if (f > t) [f, t] = [t, f]; return { from: f, to: t }; }
+    const a = (st.dFrom || st.dTo).slice(0, 7), b = (st.dTo || st.dFrom).slice(0, 7);
+    return { from: shiftM(a, -1), to: shiftM(b, 1) };
+  };
+  const periodLabel = () => (st.dFrom || st.dTo) ? `${st.dFrom ? thDate(st.dFrom) : "…"} – ${st.dTo ? thDate(st.dTo) : "…"}` : (st.from === st.to ? thMonth(st.from) : `${thMonth(st.from)} – ${thMonth(st.to)}`);
 
   const paint = () => {
     const L = lines(); const docs = new Set(L.map((x) => x.r.id));
@@ -97,19 +109,25 @@ export default async function view(root, ctx) {
     } catch (e) { console.error(e); toast(friendlyError(e), "err", 8000); }
   };
   $("#run").onclick = async () => {
-    st.from = $("#f-from").value; st.to = $("#f-to").value;
-    if (st.from > st.to) { [st.from, st.to] = [st.to, st.from]; }
+    readDates(); const rg = loadRange(); st.from = rg.from; st.to = rg.to;
     st.branchId = $("#f-br") ? $("#f-br").value : ""; st.category = $("#f-cat").value; st.status = $("#f-st").value;
     await load(st.from, st.to, st.branchId);
   };
   // เปลี่ยนสาขาหลังสร้างรายงานแล้ว → แสดงผลอัตโนมัติ (เปลี่ยนเดือนต้องกดสร้างรายงานใหม่)
   if ($("#f-br")) $("#f-br").onchange = async () => {
     if (!st.data || !st.loaded) return;
-    if ($("#f-from").value !== st.loaded.from || $("#f-to").value !== st.loaded.to) { toast("เปลี่ยนช่วงเดือนแล้ว กรุณากด “สร้างรายงาน”", "info"); return; }
+    readDates(); const rg = loadRange();
+    if (rg.from !== st.loaded.from || rg.to !== st.loaded.to) { toast("เปลี่ยนช่วงเดือน/วันที่แล้ว กรุณากด “สร้างรายงาน”", "info"); return; }
     st.branchId = $("#f-br").value; st.category = $("#f-cat").value; st.status = $("#f-st").value;
     if (st.loaded.branchId === "" || st.loaded.branchId === st.branchId) paint(); // มีข้อมูลครบแล้ว กรองในเครื่อง ไม่เสียโควต้า
     else await load(st.loaded.from, st.loaded.to, st.branchId);
   };
+  ["f-df", "f-dt"].forEach((id) => ($("#" + id).onchange = () => {
+    if (!st.data || !st.loaded) return;
+    readDates(); const rg = loadRange();
+    if (rg.from < st.loaded.from || rg.to > st.loaded.to) { toast("ช่วงวันที่อยู่นอกข้อมูลที่โหลดไว้ กรุณากด “สร้างรายงาน”", "info"); return; }
+    st.category = $("#f-cat").value; st.status = $("#f-st").value; paint();
+  }));
   ["f-cat", "f-st"].forEach((id) => ($("#" + id).onchange = () => { if (!st.data) return; st.category = $("#f-cat").value; st.status = $("#f-st").value; paint(); }));
 
   // ---------- พิมพ์ใบสรุปเงินสดย่อย (ต่อ 1 สาขา = 1 หน้า) ----------
@@ -123,7 +141,7 @@ export default async function view(root, ctx) {
     const apprSig = (r) => r.approverSig || (["approved", "replenished"].includes(r.status) ? live[r.decidedBy] || "" : "");
     const dmy = (t) => { const x = new Date(t); return x.toLocaleDateString("en-GB").replace(/\/\d{4}$/, (y) => "/" + (+y.slice(1) + 543)); };
     L.forEach((x) => (groups[x.r.branchId] ||= { name: x.r.branchName, id: x.r.branchId, rows: [] }).rows.push(x));
-    const monthLabel = st.from === st.to ? thMonth(st.from) : `${thMonth(st.from)} – ${thMonth(st.to)}`;
+    const monthLabel = periodLabel();
     const now = new Date(); const pr = `${shortDate(now.toISOString())} ${String(now.getHours()).padStart(2, "0")}.${String(now.getMinutes()).padStart(2, "0")} น.`;
     const names = (rows, pick) => [...new Set(rows.flatMap(pick).filter(Boolean))].join(", ");
     const pages = Object.values(groups).sort((a, b) => (a.id > b.id ? 1 : -1)).map((g) => {
@@ -138,7 +156,7 @@ export default async function view(root, ctx) {
       const rq = rows.find((y) => reqSig(y.r)); const ap = rows.find((y) => apprSig(y.r));
       const dates = [rq ? dmy((rq.r.history || []).find((h) => h.action === "submit" || h.action === "resubmit")?.at || rq.r.updatedAt) : "", ap ? dmy(ap.r.decidedAt || ap.r.updatedAt) : "", sigs[2] ? dmy(Date.now()) : ""];
       return `<section class="pg"><div class="hd"><div class="t1">บริษัท ทันตะทัตถ์ คลินิก จำกัด (TANTATAT CLINIC COMPANY LIMITED)</div>
-        <div class="t2">ใบสรุปเงินสดย่อย · Petty Cash Summary Report</div><div class="t3">ประจำเดือน ${esc(monthLabel)} · สาขา: ${esc(branchLabel({ id: g.id, name: g.name }))}</div></div>
+        <div class="t2">ใบสรุปเงินสดย่อย · Petty Cash Summary Report</div><div class="t3">${st.dFrom || st.dTo ? "ช่วงวันที่" : "ประจำเดือน"} ${esc(monthLabel)} · สาขา: ${esc(branchLabel({ id: g.id, name: g.name }))}</div></div>
         <div class="meta"><span><b>สาขา:</b> ${esc(branchLabel({ id: g.id, name: g.name }))}</span><span><b>วันที่พิมพ์:</b> ${pr}</span><span><b>ผู้พิมพ์:</b> ${esc(ctx.profile.name)}</span></div>
         <table><thead><tr><th>ลำดับ</th><th>วันที่</th><th>ผู้ขอเบิก</th><th>Supplier</th><th>รูปแบบเอกสาร</th><th>หมวดหมู่</th><th>รายการ</th><th class="r">จำนวนเงิน (฿)</th><th>เลขที่ PC</th><th>หมายเหตุ</th></tr></thead><tbody>
         ${rows.map((x, i) => `<tr><td class="c">${i + 1}</td><td class="c">${shortDate(x.it.date || x.r.date)}</td><td>${esc(x.it.requester || x.r.requesterName)}</td><td>${esc(x.it.supplier || "-")}</td><td>${esc(x.it.docType || "-")}</td><td>${esc(x.it.category)}</td><td>${esc(x.it.desc || "")}</td><td class="r"><b>${money(x.it.amount)}</b></td><td class="c">${esc(x.r.docNo)}</td><td>${esc(x.it.note || "")}${x.it.wht ? ` (WHT ${x.it.wht.rate}%)` : ""}</td></tr>`).join("")}</tbody></table>
@@ -166,9 +184,10 @@ export default async function view(root, ctx) {
   $("#prt").onclick = printReport;
 
   $("#exp").onclick = () => {
-    const name = `petty-cash_${st.from}_${st.to}${st.branchId ? "_" + st.branchId : ""}.csv`;
+    const name = `petty-cash_${st.dFrom || st.dTo ? (st.dFrom || "") + "_" + (st.dTo || "") : st.from + "_" + st.to}${st.branchId ? "_" + st.branchId : ""}.csv`;
     downloadFile(name, toCSV(csvRows()));
-    filtered().forEach((r) => st.exported.add(r.id));
+    // ใบที่มีรายการนอกช่วงวันที่ (ยังไม่ได้ส่งออกครบ) จะไม่ถูกนับว่า Export แล้ว เพื่อกันลบข้อมูลที่ยังไม่ได้ส่งออก
+    filtered().filter((r) => !(st.dFrom || st.dTo) || r.items.every((it) => inDates(it, r))).forEach((r) => st.exported.add(r.id));
     updatePurge();
     toast(`ส่งออก ${name} แล้ว — เปิดด้วย Excel ได้ทันที${role === "accounting" ? " (ปุ่ม “ล้างข้อมูลที่ Export แล้ว” พร้อมใช้งาน)" : ""}`, "ok", 6000);
   };
