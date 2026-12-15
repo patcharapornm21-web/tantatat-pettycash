@@ -49,7 +49,7 @@ export default async function view(root, ctx) {
     if (rd.voided) return toast("รอบนี้ถูกยกเลิกไปแล้ว", "warn");
     const m = openModal(`<div class="modal-body"><h3 class="modal-title">คืนค่าการโอนชดเชย — ${esc(bName(rd.branchId))}</h3>
       <div class="notice bad"><span class="material-symbols-outlined">warning</span><div class="small">รอบโอนวันที่ <b>${esc(thDate(rd.transferDate))}</b> ยอด <b>${baht(rd.amount)}</b> — ระบบจะ<b>หักยอดคงเหลือสาขาลง ${baht(rd.amount)}</b> และคืนใบเบิก ${rd.reqs.length} ใบด้านล่างเป็น “อนุมัติแล้ว (รอชดเชย)” จากนั้นไปที่ใบเบิกของสาขาแล้วกด “โอนชดเชยสาขานี้” เพื่อเลือกเอกสารและโอนใหม่</div></div>
-      <div class="tbl-wrap" style="max-height:240px;overflow-y:auto;flex-shrink:0"><table class="tbl"><thead><tr><th>เลขที่</th><th class="r">ยอด</th></tr></thead><tbody>${rd.reqs.map((x) => `<tr><td><b>${esc(x.docNo)}</b></td><td class="r num">${money(x.total)}</td></tr>`).join("")}</tbody></table></div>
+      <div class="tbl-wrap" style="max-height:240px;overflow-y:auto;flex-shrink:0"><table class="tbl"><thead><tr><th>เลขที่</th><th class="r">ยอด</th></tr></thead><tbody>${rd.reqs.map((x) => `<tr><td><b>${esc(x.docNo)}</b></td><td class="r num">${money(x._amt ?? x.total)}</td></tr>`).join("")}</tbody></table></div>
       <div class="field"><label for="ur-why">เหตุผล (ไม่บังคับ)</label><input class="inp" id="ur-why" placeholder="เช่น โอนรวมหลายรอบโดยไม่ได้เลือกเอกสาร"></div>
       <div class="row" style="justify-content:flex-end;gap:.5rem;margin-top:1rem"><button class="btn ghost" data-close>ไม่คืนค่า</button><button class="btn warn" id="ur-go">ยืนยันคืนค่าการโอน</button></div></div>`);
     m.el.querySelector("#ur-go").onclick = async () => {

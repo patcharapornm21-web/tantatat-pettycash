@@ -377,35 +377,50 @@ export async function getApprovedUnpaid(branchId) {
   return s.docs.map((d) => ({ id: d.id, ...d.data() }));
 }
 
-/** requestIds = รายการใบเบิกที่เลือกโอนชดเชยรอบนี้ (ไม่ส่ง = ทุกใบที่อนุมัติแล้วรอชดเชย) — ใบที่ไม่ได้เลือกยังคงเป็น "อนุมัติแล้ว" รอรอบถัดไป */
-export async function replenish(branchId, amount, note, profile, transferDate = "", requestIds = null) {
+/** รายการย่อย (index) ของใบเบิกที่ยังไม่ได้โอนชดเชย — ใบเก่าที่ไม่มี paidItems = ทุกรายการ */
+export const unpaidIdx = (r) => (r.items || []).map((_, i) => i).filter((i) => !(r.paidItems && r.paidItems[i]));
+
+/** selection = รายการที่เลือกโอนชดเชยรอบนี้: [{id, idx:[ลำดับรายการย่อย]}] หรือ [id] (= ทุกรายการที่ยังไม่ได้โอนของใบนั้น); ไม่ส่ง = ทุกใบที่อนุมัติแล้ว
+ *  เลือกบางรายการของใบได้ (เบิกถึงวันที่ 13 เป็นต้น) — ใบจะเป็น "โอนชดเชยแล้ว" ต่อเมื่อทุกรายการย่อยถูกโอนครบ */
+export async function replenish(branchId, amount, note, profile, transferDate = "", selection = null) {
   amount = round2(amount);
   if (!(amount > 0)) throw new Error("จำนวนเงินต้องมากกว่า 0");
-  let unpaid = await getApprovedUnpaid(branchId);
-  if (Array.isArray(requestIds)) {
-    const want = new Set(requestIds);
-    unpaid = unpaid.filter((u) => want.has(u.id)); // กรองเฉพาะที่ยังเป็น approved ของสาขานี้จริง (กันสถานะเปลี่ยนระหว่างเปิดหน้าต่าง)
-    if (unpaid.length !== want.size) throw new Error("ใบเบิกที่เลือกบางใบเปลี่ยนสถานะแล้ว (อาจถูกโอนชดเชย/ส่งกลับไปแล้ว) กรุณาปิดหน้าต่างแล้วเปิดใหม่");
+  if (!transferDate) throw new Error("กรุณาระบุวันที่โอนเงิน");
+  const all = await getApprovedUnpaid(branchId);
+  const byId = new Map(all.map((u) => [u.id, u]));
+  const want = Array.isArray(selection) ? selection.map((x) => (typeof x === "string" ? { id: x } : x)) : all.map((u) => ({ id: u.id }));
+  const parts = [];
+  for (const w of want) {
+    const r = byId.get(w.id);
+    if (!r) throw new Error("ใบเบิกที่เลือกบางใบเปลี่ยนสถานะแล้ว (อาจถูกโอนชดเชย/ส่งกลับไปแล้ว) กรุณาปิดหน้าต่างแล้วเปิดใหม่");
+    const un = unpaidIdx(r);
+    const idx = Array.isArray(w.idx) ? w.idx : un;
+    if (!idx.length || idx.some((i) => !un.includes(i))) throw new Error(`รายการย่อยของ ${r.docNo} บางรายการถูกโอนชดเชยไปแล้ว กรุณาปิดหน้าต่างแล้วเปิดใหม่`);
+    parts.push({ r, idx, amt: round2(idx.reduce((t, i) => t + (r.items[i].amount || 0), 0)), full: idx.length === un.length });
   }
   const replRef = doc(collection(db, "replenishments"));
-  if (!transferDate) throw new Error("กรุณาระบุวันที่โอนเงิน");
   const now = Date.now();
   const tAt = new Date(transferDate + "T12:00:00").getTime();
   const tTxt = transferDate.split("-").reverse().join("/");
   const batch = writeBatch(db);
   batch.set(replRef, {
     branchId, amount, note: note || "", by: profile.name, byUid: profile.uid, at: now, transferDate, transferAt: tAt,
-    month: new Date(now).toISOString().slice(0, 7), requestIds: unpaid.map((u) => u.id),
-    docNos: unpaid.map((u) => u.docNo), docTotal: round2(unpaid.reduce((t, u) => t + (u.total || 0), 0)),
+    month: new Date(now).toISOString().slice(0, 7), requestIds: parts.map((p) => p.r.id),
+    docNos: parts.map((p) => (p.full ? p.r.docNo : `${p.r.docNo} (บางรายการ ${p.idx.length}/${(p.r.items || []).length})`)),
+    docTotal: round2(parts.reduce((t, p) => t + p.amt, 0)),
+    parts: parts.map((p) => ({ id: p.r.id, docNo: p.r.docNo, idx: p.idx, amt: p.amt, full: p.full })),
   });
   batch.update(branchRef(branchId), { balance: increment(amount) });
   batch.update(summaryRef(), { [`${branchId}.balance`]: increment(amount), [`${branchId}.lastReplenishAt`]: tAt });
-  unpaid.forEach((u) => batch.update(requestRef(u.id), {
-    status: "replenished", replenishId: replRef.id, replenishedAt: tAt, transferDate, updatedAt: now,
-    history: arrayUnion({ action: "replenished", by: profile.name, role: "accounting", at: now, comment: `โอนชดเชย ${amount.toFixed(2)} บาท · วันที่โอน ${tTxt}` }),
-  }));
+  parts.forEach((p) => {
+    const paid = {}; p.idx.forEach((i) => (paid[`paidItems.${i}`] = replRef.id));
+    const hist = { action: "replenished", by: profile.name, role: "accounting", at: now, comment: `โอนชดเชย ${amount.toFixed(2)} บาท · วันที่โอน ${tTxt}${p.full ? "" : ` · เฉพาะบางรายการ (${p.idx.length}/${(p.r.items || []).length}) ยอด ${p.amt.toFixed(2)}`}` };
+    batch.update(requestRef(p.r.id), p.full
+      ? { ...paid, status: "replenished", replenishId: replRef.id, replenishedAt: tAt, transferDate, updatedAt: now, history: arrayUnion(hist) }
+      : { ...paid, updatedAt: now, history: arrayUnion(hist) });
+  });
   await batch.commit();
-  return { count: unpaid.length };
+  return { count: parts.length };
 }
 
 /** ดูรอบการโอนชดเชย: ข้อมูลรอบ + ใบเบิกที่ถูกชดเชยในรอบนั้น */
@@ -413,9 +428,16 @@ export async function getReplenishRound(replenishId) {
   const rs = await getDoc(doc(db, "replenishments", replenishId));
   if (!rs.exists()) throw new Error("ไม่พบรอบการโอนชดเชยนี้");
   const voided = !(await getDocs(query(collection(db, "replenishments"), where("voidOf", "==", replenishId)))).empty;
-  const reqs = (await getDocs(query(collection(db, "requests"), where("replenishId", "==", replenishId)))).docs
-    .map((d) => ({ id: d.id, ...d.data() })).filter((r) => r.status === "replenished")
-    .sort((a, b) => (a.docNo || "").localeCompare(b.docNo || ""));
+  const rdata = rs.data();
+  let reqs;
+  if (Array.isArray(rdata.parts)) { // รอบใหม่ (รองรับโอนบางรายการ): อ่านตามใบที่ระบุ
+    reqs = [];
+    for (const p of rdata.parts) { const d = await getDoc(requestRef(p.id)); if (d.exists()) reqs.push({ id: p.id, ...d.data(), _idx: p.idx, _amt: p.amt, _full: p.full }); }
+  } else {
+    reqs = (await getDocs(query(collection(db, "requests"), where("replenishId", "==", replenishId)))).docs
+      .map((d) => ({ id: d.id, ...d.data() })).filter((r) => r.status === "replenished");
+  }
+  reqs.sort((a, b) => (a.docNo || "").localeCompare(b.docNo || ""));
   return { id: replenishId, ...rs.data(), voided, reqs };
 }
 
@@ -441,7 +463,8 @@ export async function undoReplenish(replenishId, reason, profile) {
   batch.update(branchRef(bid), { balance: increment(-amt) });
   batch.update(summaryRef(), { [`${bid}.balance`]: increment(-amt), [`${bid}.lastReplenishAt`]: prevAt });
   rd.reqs.forEach((r) => batch.update(requestRef(r.id), {
-    status: "approved", replenishId: null, replenishedAt: null, transferDate: null, updatedAt: now,
+    ...((r._idx || []).reduce((o, i) => ((o[`paidItems.${i}`] = null), o), {})),
+    status: "approved", ...(r.replenishId === replenishId || !r._idx ? { replenishId: null, replenishedAt: null, transferDate: null } : {}), updatedAt: now,
     history: arrayUnion({ action: "edited", by: profile.name, role: "accounting", at: now, comment: `ยกเลิกการโอนชดเชยรอบ ${amt.toFixed(2)} บาท (คืนสถานะรอชดเชย)${reason ? " · " + reason : ""}` }),
   }));
   await batch.commit();
