@@ -1,8 +1,8 @@
-import { getUserSignature } from "../data.js?v=20261215d";
-import { itemPay, esc, baht, money, round2, branchLabel, isOpen, shortDate, thDate, thMonth, lastMonths, curMonth, statusChip, STATUS, toCSV, downloadFile, $, $$ } from "../utils.js?v=20261215d";
-import { pageHeader, toast, busy, friendlyError, confirmDialog, openModal } from "../ui.js?v=20261215d";
-import { fetchReportRequests, purgeRequests, getReplenishmentsByIds } from "../data.js?v=20261215d";
-import { APP_SETTINGS } from "../firebase-config.js?v=20261215d";
+import { getUserSignature } from "../data.js?v=20261215e";
+import { itemPay, esc, baht, money, round2, branchLabel, isOpen, shortDate, thDate, thMonth, lastMonths, curMonth, statusChip, STATUS, toCSV, downloadFile, $, $$ } from "../utils.js?v=20261215e";
+import { pageHeader, toast, busy, friendlyError, confirmDialog, openModal } from "../ui.js?v=20261215e";
+import { fetchReportRequests, purgeRequests, getReplenishmentsByIds } from "../data.js?v=20261215e";
+import { APP_SETTINGS } from "../firebase-config.js?v=20261215e";
 
 const COLORS = ["#0ea5e9", "#0d9488", "#6366f1", "#f59e0b", "#e11d48", "#7c3aed", "#22c55e", "#64748b"];
 
@@ -35,7 +35,9 @@ export default async function view(root, ctx) {
 
   const filtered = () => {
     let L = st.data || [];
-    L = L.filter((r) => st.status === "all" ? true : st.status === "ok" ? ["approved", "replenished"].includes(r.status) : r.status === st.status);
+    // "โอนชดเชยแล้ว" นับระดับรายการ: ใบที่โอนบางส่วน (ยังเป็นอนุมัติแล้ว) ก็ต้องขึ้นเฉพาะรายการที่โอนไปแล้ว
+    L = L.filter((r) => st.status === "all" ? true : st.status === "ok" ? ["approved", "replenished"].includes(r.status)
+      : st.status === "replenished" ? (r.status === "replenished" || (r.status === "approved" && (r.items || []).some((_, i) => itemPay(r, i).paid))) : r.status === st.status);
     if (st.branchId && role !== "branch") L = L.filter((r) => r.branchId === st.branchId);
     return L;
   };
@@ -43,7 +45,8 @@ export default async function view(root, ctx) {
   // กรองตามวันที่ของ "รายการ" เสมอ: เลือกเดือน = ตั้งแต่วันที่ 1 ของเดือนแรก ถึงวันสิ้นเดือนของเดือนสุดท้าย (ใบที่เดือนของเอกสารไม่ตรงกับรายการก็ยังขึ้นถูกเดือน)
   const bounds = () => (st.dFrom || st.dTo) ? [st.dFrom || "0000-00-00", st.dTo || "9999-99-99"] : [st.from + "-01", st.to + "-31"];
   const inDates = (it, r) => { const d = it.date || r.date || ""; const [lo, hi] = bounds(); return d >= lo && d <= hi; };
-  const lines = () => filtered().flatMap((r) => r.items.map((it, i) => ({ r, it, i }))).filter((x) => (!st.category || x.it.category === st.category) && inDates(x.it, x.r));
+  const lines = () => filtered().flatMap((r) => r.items.map((it, i) => ({ r, it, i }))).filter((x) => (!st.category || x.it.category === st.category) && inDates(x.it, x.r)
+    && (st.status === "replenished" ? itemPay(x.r, x.i).paid : st.status === "approved" ? !itemPay(x.r, x.i).paid : true));
   // ถ้าเลือกช่วงวันที่ → ใช้วันที่ของ "รายการ" เป็นตัวกรอง; ดึงข้อมูลกว้างขึ้น ±1 เดือนเผื่อใบที่เดือนของเอกสารไม่ตรงกับรายการ
   const shiftM = (ym, n) => { const [y, m] = ym.split("-").map(Number); const d = new Date(y, m - 1 + n, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; };
   const readDates = () => { st.dFrom = $("#f-df").value || ""; st.dTo = $("#f-dt").value || ""; if (st.dFrom && st.dTo && st.dFrom > st.dTo) [st.dFrom, st.dTo] = [st.dTo, st.dFrom]; };

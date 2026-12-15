@@ -1,9 +1,9 @@
 // แกนกลางของ SPA: Auth → โปรไฟล์/สิทธิ์ → Layout (Sidebar/Dock) → Router (hash)
-import { auth, onAuthStateChanged, signOut } from "./fb.js?v=20261215d";
-import { isConfigured, APP_SETTINGS } from "./firebase-config.js?v=20261215d";
-import { getProfile, subSettings, subBranch, subPending, subBranchMonth, subBranchOpen, subRegionBranches, subSummary } from "./data.js?v=20261215d";
-import { esc, $, $$, curMonth, baht, ROLE_LABEL, statusChip } from "./utils.js?v=20261215d";
-import { toast, beep, friendlyError } from "./ui.js?v=20261215d";
+import { auth, onAuthStateChanged, signOut } from "./fb.js?v=20261215e";
+import { isConfigured, APP_SETTINGS } from "./firebase-config.js?v=20261215e";
+import { getProfile, subSettings, subBranch, subPending, subBranchMonth, subBranchOpen, subRegionBranches, subSummary } from "./data.js?v=20261215e";
+import { esc, $, $$, curMonth, baht, ROLE_LABEL, statusChip } from "./utils.js?v=20261215e";
+import { toast, beep, friendlyError } from "./ui.js?v=20261215e";
 
 const root = document.getElementById("app");
 
@@ -64,7 +64,7 @@ if (!isConfigured()) {
 
 async function showLogin(msg) {
   stopSession(); document.body.classList.remove("in-app");
-  const m = await import("./views/login.js?v=20261215d");
+  const m = await import("./views/login.js?v=20261215e");
   m.default(root, { msg });
 }
 function showNoAccess(user, noProfile) {
@@ -203,7 +203,7 @@ function buildShell() {
     <nav class="dock">${dockHtml}</nav>
   </div>`;
   $("#logout").onclick = () => signOut(auth);
-  const openSig = () => import("./signature.js?v=20261215d").then((m) => m.openSignaturePad(ctx));
+  const openSig = () => import("./signature.js?v=20261215e").then((m) => m.openSignaturePad(ctx));
   $("#mysig").onclick = openSig; $("#mysig2").onclick = openSig;
   const ml = $("#mlogout"); if (ml) ml.onclick = () => signOut(auth);
   renderBadges();
@@ -222,13 +222,13 @@ function renderBadges() {
 //  Router
 // =====================================================================
 const VIEWS = {
-  overview: { branch: () => import("./views/branch-overview.js?v=20261215d"), approver: () => import("./views/approver-overview.js?v=20261215d"), accounting: () => import("./views/accounting.js?v=20261215d") },
-  new: { branch: () => import("./views/request-form.js?v=20261215d") },
-  requests: { branch: () => import("./views/requests.js?v=20261215d"), approver: () => import("./views/requests.js?v=20261215d"), accounting: () => import("./views/requests.js?v=20261215d") },
-  request: { branch: () => import("./views/detail.js?v=20261215d"), approver: () => import("./views/detail.js?v=20261215d"), accounting: () => import("./views/detail.js?v=20261215d") },
-  reports: { branch: () => import("./views/reports.js?v=20261215d"), approver: () => import("./views/reports.js?v=20261215d"), accounting: () => import("./views/reports.js?v=20261215d") },
-  replenishments: { accounting: () => import("./views/repl-history.js?v=20261215d") },
-  users: { accounting: () => import("./views/users.js?v=20261215d") },
+  overview: { branch: () => import("./views/branch-overview.js?v=20261215e"), approver: () => import("./views/approver-overview.js?v=20261215e"), accounting: () => import("./views/accounting.js?v=20261215e") },
+  new: { branch: () => import("./views/request-form.js?v=20261215e") },
+  requests: { branch: () => import("./views/requests.js?v=20261215e"), approver: () => import("./views/requests.js?v=20261215e"), accounting: () => import("./views/requests.js?v=20261215e") },
+  request: { branch: () => import("./views/detail.js?v=20261215e"), approver: () => import("./views/detail.js?v=20261215e"), accounting: () => import("./views/detail.js?v=20261215e") },
+  reports: { branch: () => import("./views/reports.js?v=20261215e"), approver: () => import("./views/reports.js?v=20261215e"), accounting: () => import("./views/reports.js?v=20261215e") },
+  replenishments: { accounting: () => import("./views/repl-history.js?v=20261215e") },
+  users: { accounting: () => import("./views/users.js?v=20261215e") },
 };
 
 let routeToken = 0;
