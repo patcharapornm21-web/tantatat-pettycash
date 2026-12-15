@@ -162,6 +162,7 @@ const NAV = {
     ["overview", "account_balance_wallet", "Console บัญชี", "pending"],
     ["requests", "receipt_long", "ใบเบิกทั้งหมด"],
     ["reports", "analytics", "รายงาน"],
+    ["replenishments", "payments", "ประวัติโอนชดเชย"],
     ["users", "group", "ผู้ใช้งาน"],
   ],
 };
@@ -226,6 +227,7 @@ const VIEWS = {
   requests: { branch: () => import("./views/requests.js"), approver: () => import("./views/requests.js"), accounting: () => import("./views/requests.js") },
   request: { branch: () => import("./views/detail.js"), approver: () => import("./views/detail.js"), accounting: () => import("./views/detail.js") },
   reports: { branch: () => import("./views/reports.js"), approver: () => import("./views/reports.js"), accounting: () => import("./views/reports.js") },
+  replenishments: { accounting: () => import("./views/repl-history.js") },
   users: { accounting: () => import("./views/users.js") },
 };
 

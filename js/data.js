@@ -396,6 +396,7 @@ export async function replenish(branchId, amount, note, profile, transferDate = 
   batch.set(replRef, {
     branchId, amount, note: note || "", by: profile.name, byUid: profile.uid, at: now, transferDate, transferAt: tAt,
     month: new Date(now).toISOString().slice(0, 7), requestIds: unpaid.map((u) => u.id),
+    docNos: unpaid.map((u) => u.docNo), docTotal: round2(unpaid.reduce((t, u) => t + (u.total || 0), 0)),
   });
   batch.update(branchRef(branchId), { balance: increment(amount) });
   batch.update(summaryRef(), { [`${branchId}.balance`]: increment(amount), [`${branchId}.lastReplenishAt`]: tAt });
@@ -411,10 +412,11 @@ export async function replenish(branchId, amount, note, profile, transferDate = 
 export async function getReplenishRound(replenishId) {
   const rs = await getDoc(doc(db, "replenishments", replenishId));
   if (!rs.exists()) throw new Error("ไม่พบรอบการโอนชดเชยนี้");
+  const voided = !(await getDocs(query(collection(db, "replenishments"), where("voidOf", "==", replenishId)))).empty;
   const reqs = (await getDocs(query(collection(db, "requests"), where("replenishId", "==", replenishId)))).docs
     .map((d) => ({ id: d.id, ...d.data() })).filter((r) => r.status === "replenished")
     .sort((a, b) => (a.docNo || "").localeCompare(b.docNo || ""));
-  return { id: replenishId, ...rs.data(), reqs };
+  return { id: replenishId, ...rs.data(), voided, reqs };
 }
 
 /** ยกเลิกการโอนชดเชยทั้งรอบ (ฝ่ายบัญชี): คืนยอดคงเหลือสาขาลดลงเท่ายอดที่เคยเติม + ใบเบิกในรอบกลับเป็น "อนุมัติแล้ว (รอชดเชย)"
@@ -422,13 +424,20 @@ export async function getReplenishRound(replenishId) {
 export async function undoReplenish(replenishId, reason, profile) {
   const rd = await getReplenishRound(replenishId);
   if (rd.voided) throw new Error("รอบนี้ถูกยกเลิกไปแล้ว");
+  if (rd.voidOf) throw new Error("รายการนี้เป็นรายการยกเลิก ไม่ใช่รอบโอน");
   if (!rd.reqs.length) throw new Error("ไม่พบใบเบิกที่อยู่ในรอบนี้ (อาจเป็นรอบเก่าที่ไม่ได้ผูกกับใบเบิก)");
   const now = Date.now(); const bid = rd.branchId; const amt = round2(rd.amount);
-  const others = (await getDocs(query(collection(db, "replenishments"), where("branchId", "==", bid)))).docs
-    .filter((d) => d.id !== replenishId && !d.data().voided).map((d) => d.data().transferAt || d.data().at || 0);
+  const all = (await getDocs(query(collection(db, "replenishments"), where("branchId", "==", bid)))).docs.map((d) => ({ id: d.id, ...d.data() }));
+  const voidedIds = new Set(all.filter((x) => x.voidOf).map((x) => x.voidOf)); voidedIds.add(replenishId);
+  const others = all.filter((x) => !x.voidOf && !voidedIds.has(x.id)).map((x) => x.transferAt || x.at || 0);
   const prevAt = others.length ? Math.max(...others) : null;
   const batch = writeBatch(db);
-  batch.update(doc(db, "replenishments", replenishId), { voided: true, voidedBy: profile.name, voidedAt: now, voidReason: reason || "" });
+  // บันทึกการยกเลิกเป็นรายการใหม่ (ไม่แก้รายการโอนเดิม — เก็บประวัติครบ ตรวจย้อนหลังได้)
+  batch.set(doc(collection(db, "replenishments")), {
+    branchId: bid, voidOf: replenishId, amount: -amt, note: reason || "", by: profile.name, byUid: profile.uid, at: now,
+    transferDate: rd.transferDate || "", transferAt: rd.transferAt || 0, month: new Date(now).toISOString().slice(0, 7),
+    requestIds: rd.reqs.map((r) => r.id), docNos: rd.reqs.map((r) => r.docNo),
+  });
   batch.update(branchRef(bid), { balance: increment(-amt) });
   batch.update(summaryRef(), { [`${bid}.balance`]: increment(-amt), [`${bid}.lastReplenishAt`]: prevAt });
   rd.reqs.forEach((r) => batch.update(requestRef(r.id), {
@@ -658,4 +667,21 @@ export async function deleteRequest(reqId, profile) {
   });
   try { await renumberBranchMonth(r.branchId, r.month); } catch (e) { console.warn("renumber", e); }
   return r;
+}
+
+/** ประวัติการโอนชดเชยทั้งหมด (ฝ่ายบัญชี) — รวมรายการยกเลิก; ตัวกรองเดือน/สาขาทำฝั่งหน้าจอ */
+export async function listReplenishments(branchId = "") {
+  const q = branchId ? query(collection(db, "replenishments"), where("branchId", "==", branchId), limit(1000)) : query(collection(db, "replenishments"), limit(2000));
+  const rows = (await getDocs(q)).docs.map((d) => ({ id: d.id, ...d.data() }));
+  const voidedBy = new Map(rows.filter((r) => r.voidOf).map((r) => [r.voidOf, r]));
+  return rows.filter((r) => !r.voidOf).map((r) => ({ ...r, voidedBy: voidedBy.get(r.id) || null }))
+    .sort((a, b) => (b.transferAt || b.at || 0) - (a.transferAt || a.at || 0));
+}
+
+/** เลขที่เอกสารของรอบที่ยังไม่มี docNos (รอบเก่า) — อ่านทีละใบ */
+export async function loadRoundDocNos(r) {
+  if (r.docNos && r.docNos.length) return r.docNos;
+  const out = [];
+  for (const id of r.requestIds || []) { const d = await getDoc(requestRef(id)); out.push(d.exists() ? d.data().docNo : "(ถูกลบแล้ว)"); }
+  return out;
 }
