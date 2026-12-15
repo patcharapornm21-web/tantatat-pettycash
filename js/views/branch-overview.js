@@ -1,8 +1,8 @@
-import { bus } from "../app.js";
-import { esc, baht, money, thDate, thMonth, lastMonths, curMonth, statusChip, $, $$ } from "../utils.js";
-import { subBranchMonth } from "../data.js";
-import { pageHeader } from "../ui.js";
-import { APP_SETTINGS } from "../firebase-config.js";
+import { bus } from "../app.js?v=20261215a";
+import { esc, baht, money, thDate, thMonth, lastMonths, curMonth, statusChip, $, $$ } from "../utils.js?v=20261215a";
+import { subBranchMonth } from "../data.js?v=20261215a";
+import { pageHeader } from "../ui.js?v=20261215a";
+import { APP_SETTINGS } from "../firebase-config.js?v=20261215a";
 
 export default async function view(root, ctx) {
   let month = curMonth();

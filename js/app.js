@@ -1,9 +1,9 @@
 // แกนกลางของ SPA: Auth → โปรไฟล์/สิทธิ์ → Layout (Sidebar/Dock) → Router (hash)
-import { auth, onAuthStateChanged, signOut } from "./fb.js";
-import { isConfigured, APP_SETTINGS } from "./firebase-config.js";
-import { getProfile, subSettings, subBranch, subPending, subBranchMonth, subBranchOpen, subRegionBranches, subSummary } from "./data.js";
-import { esc, $, $$, curMonth, baht, ROLE_LABEL, statusChip } from "./utils.js";
-import { toast, beep, friendlyError } from "./ui.js";
+import { auth, onAuthStateChanged, signOut } from "./fb.js?v=20261215a";
+import { isConfigured, APP_SETTINGS } from "./firebase-config.js?v=20261215a";
+import { getProfile, subSettings, subBranch, subPending, subBranchMonth, subBranchOpen, subRegionBranches, subSummary } from "./data.js?v=20261215a";
+import { esc, $, $$, curMonth, baht, ROLE_LABEL, statusChip } from "./utils.js?v=20261215a";
+import { toast, beep, friendlyError } from "./ui.js?v=20261215a";
 
 const root = document.getElementById("app");
 
@@ -64,7 +64,7 @@ if (!isConfigured()) {
 
 async function showLogin(msg) {
   stopSession(); document.body.classList.remove("in-app");
-  const m = await import("./views/login.js");
+  const m = await import("./views/login.js?v=20261215a");
   m.default(root, { msg });
 }
 function showNoAccess(user, noProfile) {
@@ -203,7 +203,7 @@ function buildShell() {
     <nav class="dock">${dockHtml}</nav>
   </div>`;
   $("#logout").onclick = () => signOut(auth);
-  const openSig = () => import("./signature.js").then((m) => m.openSignaturePad(ctx));
+  const openSig = () => import("./signature.js?v=20261215a").then((m) => m.openSignaturePad(ctx));
   $("#mysig").onclick = openSig; $("#mysig2").onclick = openSig;
   const ml = $("#mlogout"); if (ml) ml.onclick = () => signOut(auth);
   renderBadges();
@@ -222,13 +222,13 @@ function renderBadges() {
 //  Router
 // =====================================================================
 const VIEWS = {
-  overview: { branch: () => import("./views/branch-overview.js"), approver: () => import("./views/approver-overview.js"), accounting: () => import("./views/accounting.js") },
-  new: { branch: () => import("./views/request-form.js") },
-  requests: { branch: () => import("./views/requests.js"), approver: () => import("./views/requests.js"), accounting: () => import("./views/requests.js") },
-  request: { branch: () => import("./views/detail.js"), approver: () => import("./views/detail.js"), accounting: () => import("./views/detail.js") },
-  reports: { branch: () => import("./views/reports.js"), approver: () => import("./views/reports.js"), accounting: () => import("./views/reports.js") },
-  replenishments: { accounting: () => import("./views/repl-history.js") },
-  users: { accounting: () => import("./views/users.js") },
+  overview: { branch: () => import("./views/branch-overview.js?v=20261215a"), approver: () => import("./views/approver-overview.js?v=20261215a"), accounting: () => import("./views/accounting.js?v=20261215a") },
+  new: { branch: () => import("./views/request-form.js?v=20261215a") },
+  requests: { branch: () => import("./views/requests.js?v=20261215a"), approver: () => import("./views/requests.js?v=20261215a"), accounting: () => import("./views/requests.js?v=20261215a") },
+  request: { branch: () => import("./views/detail.js?v=20261215a"), approver: () => import("./views/detail.js?v=20261215a"), accounting: () => import("./views/detail.js?v=20261215a") },
+  reports: { branch: () => import("./views/reports.js?v=20261215a"), approver: () => import("./views/reports.js?v=20261215a"), accounting: () => import("./views/reports.js?v=20261215a") },
+  replenishments: { accounting: () => import("./views/repl-history.js?v=20261215a") },
+  users: { accounting: () => import("./views/users.js?v=20261215a") },
 };
 
 let routeToken = 0;

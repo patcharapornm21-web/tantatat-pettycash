@@ -9,11 +9,11 @@
 import {
   db, doc, collection, getDoc, getDocs, setDoc, updateDoc, deleteDoc, onSnapshot,
   query, where, orderBy, limit, increment, serverTimestamp, writeBatch, runTransaction, arrayUnion,
-} from "./fb.js";
-import { makeDocNo, monthKey, round2, STATUS } from "./utils.js";
-import { LEGACY_DOCS } from "./migrate-data.js";
-import { APP_SETTINGS } from "./firebase-config.js";
-import { uploadToCloudinary, cloudinaryEnabled } from "./image.js";
+} from "./fb.js?v=20261215a";
+import { makeDocNo, monthKey, round2, STATUS } from "./utils.js?v=20261215a";
+import { LEGACY_DOCS } from "./migrate-data.js?v=20261215a";
+import { APP_SETTINGS } from "./firebase-config.js?v=20261215a";
+import { uploadToCloudinary, cloudinaryEnabled } from "./image.js?v=20261215a";
 
 export const summaryRef = () => doc(db, "meta", "summary");
 export const branchRef = (id) => doc(db, "branches", id);

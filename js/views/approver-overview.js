@@ -1,7 +1,7 @@
-import { esc, baht, money, thDate, dateRange, branchLabel, isOpen, $, $$, statusChip } from "../utils.js";
-import { pageHeader } from "../ui.js";
-import { bus } from "../app.js";
-import { APP_SETTINGS } from "../firebase-config.js";
+import { esc, baht, money, thDate, dateRange, branchLabel, isOpen, $, $$, statusChip } from "../utils.js?v=20261215a";
+import { pageHeader } from "../ui.js?v=20261215a";
+import { bus } from "../app.js?v=20261215a";
+import { APP_SETTINGS } from "../firebase-config.js?v=20261215a";
 
 export default async function view(root, ctx) {
   const p = ctx.profile;

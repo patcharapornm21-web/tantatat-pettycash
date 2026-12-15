@@ -1,7 +1,7 @@
 // ประวัติการโอนเงินชดเชย (ฝ่ายบัญชี) — ดูย้อนหลังว่าโอนชดเชยรอบไหน ยอดเท่าไร ครอบคลุมเอกสารเลขที่ใด
-import { esc, baht, money, thDate, branchLabel, isOpen, toCSV, downloadFile, $, $$ } from "../utils.js";
-import { pageHeader, toast, busy, friendlyError, openModal } from "../ui.js";
-import { listReplenishments, loadRoundDocNos, getReplenishRound, undoReplenish } from "../data.js";
+import { esc, baht, money, thDate, branchLabel, isOpen, toCSV, downloadFile, $, $$ } from "../utils.js?v=20261215a";
+import { pageHeader, toast, busy, friendlyError, openModal } from "../ui.js?v=20261215a";
+import { listReplenishments, loadRoundDocNos, getReplenishRound, undoReplenish } from "../data.js?v=20261215a";
 
 export default async function view(root, ctx) {
   const st = { rows: [], from: "", to: "", branchId: "", hideVoid: false, docs: {} };

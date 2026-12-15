@@ -1,8 +1,8 @@
-import { getUserSignature } from "../data.js";
-import { esc, baht, money, round2, branchLabel, isOpen, shortDate, thDate, thMonth, lastMonths, curMonth, statusChip, STATUS, toCSV, downloadFile, $, $$ } from "../utils.js";
-import { pageHeader, toast, busy, friendlyError, confirmDialog, openModal } from "../ui.js";
-import { fetchReportRequests, purgeRequests } from "../data.js";
-import { APP_SETTINGS } from "../firebase-config.js";
+import { getUserSignature } from "../data.js?v=20261215a";
+import { esc, baht, money, round2, branchLabel, isOpen, shortDate, thDate, thMonth, lastMonths, curMonth, statusChip, STATUS, toCSV, downloadFile, $, $$ } from "../utils.js?v=20261215a";
+import { pageHeader, toast, busy, friendlyError, confirmDialog, openModal } from "../ui.js?v=20261215a";
+import { fetchReportRequests, purgeRequests } from "../data.js?v=20261215a";
+import { APP_SETTINGS } from "../firebase-config.js?v=20261215a";
 
 const COLORS = ["#0ea5e9", "#0d9488", "#6366f1", "#f59e0b", "#e11d48", "#7c3aed", "#22c55e", "#64748b"];
 

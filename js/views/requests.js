@@ -1,6 +1,6 @@
-import { branchLabel, isOpen, esc, baht, money, thDate, dateRange, thMonth, lastMonths, curMonth, statusChip, STATUS, debounce, $, $$ } from "../utils.js";
-import { pageHeader, toast, friendlyError } from "../ui.js";
-import { queryRequests } from "../data.js";
+import { branchLabel, isOpen, esc, baht, money, thDate, dateRange, thMonth, lastMonths, curMonth, statusChip, STATUS, debounce, $, $$ } from "../utils.js?v=20261215a";
+import { pageHeader, toast, friendlyError } from "../ui.js?v=20261215a";
+import { queryRequests } from "../data.js?v=20261215a";
 
 export default async function view(root, ctx) {
   const role = ctx.role;

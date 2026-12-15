@@ -1,10 +1,10 @@
-import { esc, baht, money, round2, todayISO, thDate, $, $$ } from "../utils.js";
-import { openModal, toast, busy, friendlyError, pageHeader, confirmDialog } from "../ui.js";
-import { compressImage } from "../image.js";
-import { submitRequest, loadReceipts, requestRef } from "../data.js";
-import { getDoc } from "../fb.js";
-import { APP_SETTINGS } from "../firebase-config.js";
-import { bus } from "../app.js";
+import { esc, baht, money, round2, todayISO, thDate, $, $$ } from "../utils.js?v=20261215a";
+import { openModal, toast, busy, friendlyError, pageHeader, confirmDialog } from "../ui.js?v=20261215a";
+import { compressImage } from "../image.js?v=20261215a";
+import { submitRequest, loadReceipts, requestRef } from "../data.js?v=20261215a";
+import { getDoc } from "../fb.js?v=20261215a";
+import { APP_SETTINGS } from "../firebase-config.js?v=20261215a";
+import { bus } from "../app.js?v=20261215a";
 
 export default async function view(root, ctx, { params }) {
   const editId = params[0] || null;
