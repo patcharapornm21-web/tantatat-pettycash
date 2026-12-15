@@ -96,3 +96,10 @@ export const isOpen = (b) => b && b.open === true;
 export const shortDate = (iso) => { // 2026-10-01 -> 01/10/26
   if (!iso) return "-"; const [y, m, d] = String(iso).slice(0, 10).split("-"); return `${d}/${m}/${y.slice(2)}`;
 };
+
+/** สถานะการโอนชดเชยของรายการย่อย i ในใบเบิก r → { paid, date } (รองรับโอนบางรายการ และใบเก่าที่โอนทั้งใบ) */
+export const itemPay = (r, i) => {
+  if (r.paidItems && r.paidItems[i]) return { paid: true, date: (r.paidDates && r.paidDates[i]) || r.transferDate || "" };
+  if (r.status === "replenished" && !(r.paidItems && Object.keys(r.paidItems).length)) return { paid: true, date: r.transferDate || "" };
+  return { paid: false, date: "" };
+};

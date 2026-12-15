@@ -1,7 +1,7 @@
 // ลายเซ็นดิจิทัล: วาดบน Canvas → PNG Base64 → เก็บใน users/{uid}.signature
-import { openModal, toast, busy, friendlyError } from "./ui.js?v=20261215a";
-import { saveMySignature } from "./data.js?v=20261215a";
-import { esc } from "./utils.js?v=20261215a";
+import { openModal, toast, busy, friendlyError } from "./ui.js?v=20261215b";
+import { saveMySignature } from "./data.js?v=20261215b";
+import { esc } from "./utils.js?v=20261215b";
 
 const W = 480, H = 180;
 

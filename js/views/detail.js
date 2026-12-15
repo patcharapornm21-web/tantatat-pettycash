@@ -1,12 +1,12 @@
-import { esc, baht, money, thDate, dateRange, thDateTime, statusChip, STATUS, $, $$ } from "../utils.js?v=20261215a";
-import { subRequest, loadReceipts, decideRequest, decideItems, cancelRequest, attachReceipts, deleteRequest, getReplenishRound, undoReplenish } from "../data.js?v=20261215a";
-import { pageHeader, toast, busy, friendlyError, confirmDialog, openModal } from "../ui.js?v=20261215a";
-import { viewFile, thumbCell } from "./request-form.js?v=20261215a";
-import { openReplenishModal } from "./replenish.js?v=20261215a";
-import { bus } from "../app.js?v=20261215a";
-import { ensureSignature } from "../signature.js?v=20261215a";
-import { compressImage } from "../image.js?v=20261215a";
-import { APP_SETTINGS } from "../firebase-config.js?v=20261215a";
+import { itemPay, esc, baht, money, thDate, dateRange, thDateTime, statusChip, STATUS, $, $$ } from "../utils.js?v=20261215b";
+import { subRequest, loadReceipts, decideRequest, decideItems, cancelRequest, attachReceipts, deleteRequest, getReplenishRound, undoReplenish, fixMonthMismatch } from "../data.js?v=20261215b";
+import { pageHeader, toast, busy, friendlyError, confirmDialog, openModal } from "../ui.js?v=20261215b";
+import { viewFile, thumbCell } from "./request-form.js?v=20261215b";
+import { openReplenishModal } from "./replenish.js?v=20261215b";
+import { bus } from "../app.js?v=20261215b";
+import { ensureSignature } from "../signature.js?v=20261215b";
+import { compressImage } from "../image.js?v=20261215b";
+import { APP_SETTINGS } from "../firebase-config.js?v=20261215b";
 
 const ACTION_LABEL = { submit: "ส่งใบเบิก", resubmit: "แก้ไขและส่งใหม่", approved: "อนุมัติ", rejected: "ปฏิเสธ", returned: "ส่งกลับแก้ไข", replenished: "โอนชดเชย", edited: "แก้ไขและส่งอนุมัติใหม่", cancelled: "ยกเลิกเอกสาร", attached: "แนบไฟล์" };
 
@@ -37,6 +37,7 @@ export default async function view(root, ctx, { params }) {
         <button class="btn ghost" id="cancel-doc" style="color:var(--bad)"><span class="material-symbols-outlined">block</span>ยกเลิกเอกสาร</button>` : ""}
         ${ctx.role === "accounting" && st !== "replenished" ? `<button class="btn ghost" id="del-doc" style="color:var(--bad)"><span class="material-symbols-outlined">delete</span>ลบเอกสาร</button>` : ""}
         ${ctx.role === "accounting" && st === "replenished" && r.replenishId ? `<button class="btn ghost" id="undo-repl" style="color:var(--bad)"><span class="material-symbols-outlined">history</span>ยกเลิกการโอนชดเชยรอบนี้</button>` : ""}
+        ${ctx.role === "accounting" && st !== "cancelled" && (() => { const d = (r.items || []).map((i) => i.date).filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x || "")).sort(); return d.length && d[0].slice(0, 7) !== r.month; })() ? `<button class="btn ghost" id="fix-month"><span class="material-symbols-outlined">event_repeat</span>ย้ายไปเดือนตามรายการ</button>` : ""}
         ${ctx.role === "accounting" && st === "approved" ? `<button class="btn ok" id="repl"><span class="material-symbols-outlined">payments</span>โอนชดเชยสาขานี้</button>` : ""}`,
     }) + `
     <div class="grid g-main">
@@ -55,12 +56,12 @@ export default async function view(root, ctx, { params }) {
         </div>
 
         <div class="card flat">
-          <div class="card-h" style="padding:1.25rem 1.5rem 0"><h3>รายการค่าใช้จ่าย (${r.items.length})</h3></div>
+          <div class="card-h" style="padding:1.25rem 1.5rem 0"><h3>รายการค่าใช้จ่าย (${r.items.length})</h3>${(() => { const ps = r.items.map((it, i) => ({ a: it.amount || 0, p: itemPay(r, i).paid })); const paidSum = ps.filter((x) => x.p).reduce((t, x) => t + x.a, 0); return paidSum > 0 && ["approved", "replenished"].includes(st) ? `<span class="small muted">โอนชดเชยแล้ว <b>${baht(paidSum)}</b>${st === "approved" ? ` · ค้างโอน <b>${baht(r.total - paidSum)}</b>` : ""}</span>` : ""; })()}</div>
           <div class="tbl-wrap"><table class="tbl"><thead><tr>${decide ? `<th class="c" style="width:34px"><input type="checkbox" id="sel-all" aria-label="เลือกทั้งหมด" ${sel.size === r.items.length && r.items.length ? "checked" : ""}></th>` : ""}<th>#</th><th>วันที่</th><th>รายการ</th><th>Supplier / ผู้รับเงิน</th><th>รูปแบบเอกสาร</th><th>หมวดหมู่</th><th>ผู้ขอเบิก</th><th class="r">จำนวนเงิน</th><th class="c">หลักฐาน</th>${showRev ? `<th>ผลพิจารณา</th>` : ""}</tr></thead><tbody>
           ${r.items.map((it, i) => { const rv = decide ? marks[i] : (r.itemReview || {})[i]; return `<tr${decide && sel.has(i) ? ' style="background:var(--accent-soft,#e0f2fe)"' : ""}>${decide ? `<td class="c"><input type="checkbox" data-sel="${i}" ${sel.has(i) ? "checked" : ""} aria-label="เลือกรายการ ${i + 1}"></td>` : ""}<td>${i + 1}</td><td>${thDate(it.date || r.date)}</td>
             <td>${esc(it.desc || "-")}</td><td><b>${esc(it.supplier || "-")}</b>${it.note ? `<div class="tiny muted">${esc(it.note)}</div>` : ""}${it.wht ? `<div><span class="tag">WHT ${it.wht.rate}% · ก่อนหัก ${money(it.wht.before)} · หัก ${money(it.wht.amount)}</span></div>` : ""}</td>
             <td class="small">${esc(it.docType || "-")}</td><td><span class="cat-chip">${esc(it.category)}</span></td><td>${esc(it.requester || r.requesterName || "")}</td>
-            <td class="r num"><b>${money(it.amount)}</b></td>
+            <td class="r num"><b>${money(it.amount)}</b>${(() => { const pm = itemPay(r, i); return pm.paid ? `<div class="tiny"><span class="chip st-replenished">โอนแล้ว</span>${pm.date ? " " + esc(thDate(pm.date)) : ""}</div>` : ["approved"].includes(st) ? `<div class="tiny"><span class="chip st-approved">ค้างโอน</span></div>` : ""; })()}</td>
             <td class="c">${!it.hasReceipt ? `<span class="chip st-pending">ไม่มีไฟล์แนบ</span>` : receipts[i] ? thumbCell(receipts[i], i) : `<span class="small muted">กำลังโหลด…</span>`}
               ${ctx.role === "accounting" ? `<div class="no-print" style="margin-top:.35rem">${it.driveUrl ? `<a class="tiny" href="${esc(it.driveUrl)}" target="_blank" rel="noopener">ไฟล์เดิมใน Drive</a><br>` : ""}<button class="btn soft sm" data-att="${i}" type="button"><span class="material-symbols-outlined" style="font-size:16px">attach_file</span>แนบไฟล์</button></div>` : ""}</td>${showRev ? `<td>${rv ? `<span class="chip ${MARK[rv.s][1]}">${MARK[rv.s][0]}</span>${rv.note ? `<div class="tiny muted">${esc(rv.note)}</div>` : ""}` : `<span class="tiny muted">${decide ? "ยังไม่ได้เลือก" : ""}</span>`}</td>` : ""}</tr>`; }).join("")}
           </tbody><tfoot><tr><td colspan="${7 + (decide ? 1 : 0)}" class="r muted">รวมทั้งสิ้น</td><td class="r num"><b style="font-size:16px">${money(r.total)}</b></td><td></td>${showRev ? "<td></td>" : ""}</tr></tfoot></table></div>
@@ -137,6 +138,15 @@ export default async function view(root, ctx, { params }) {
         try { const no = req.docNo; await busy(() => deleteRequest(req.id, ctx.profile), "กำลังลบ…"); m.close(); toast(`ลบ ${esc(no)} แล้ว`, "info"); location.hash = "#/overview"; }
         catch (e) { console.error(e); toast(friendlyError(e), "err", 8000); }
       };
+    };
+    const fm = $("#fix-month");
+    if (fm) fm.onclick = async () => {
+      const dts = req.items.map((i) => i.date).filter(Boolean).sort(); const to = dts[0];
+      if (!(await confirmDialog(`ย้ายใบ ${req.docNo} ไปเดือน ${to.slice(0, 7)} (วันที่รายการแรก ${thDate(to)})?\nเลขที่เอกสารจะถูกเรียงใหม่ตามเดือนที่เกี่ยวข้อง ยอดเงินและสถานะไม่เปลี่ยน`, { okText: "ย้ายเดือน" }))) return;
+      try {
+        const r2 = await busy(() => fixMonthMismatch([{ id: req.id, branchId: req.branchId, fromMonth: req.month, fromDate: req.date, toDate: to, toMonth: to.slice(0, 7) }], ctx.profile), "กำลังย้ายเดือนและเรียงเลขใหม่…");
+        toast(`ย้ายเดือนเรียบร้อย (เรียงเลขใหม่ ${r2.renumbered} กลุ่ม)`, "ok", 6000);
+      } catch (e) { console.error(e); toast(friendlyError(e), "err", 8000); }
     };
     const ur = $("#undo-repl");
     if (ur) ur.onclick = async () => {

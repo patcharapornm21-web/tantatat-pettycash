@@ -9,11 +9,11 @@
 import {
   db, doc, collection, getDoc, getDocs, setDoc, updateDoc, deleteDoc, onSnapshot,
   query, where, orderBy, limit, increment, serverTimestamp, writeBatch, runTransaction, arrayUnion,
-} from "./fb.js?v=20261215a";
-import { makeDocNo, monthKey, round2, STATUS } from "./utils.js?v=20261215a";
-import { LEGACY_DOCS } from "./migrate-data.js?v=20261215a";
-import { APP_SETTINGS } from "./firebase-config.js?v=20261215a";
-import { uploadToCloudinary, cloudinaryEnabled } from "./image.js?v=20261215a";
+} from "./fb.js?v=20261215b";
+import { makeDocNo, monthKey, round2, STATUS } from "./utils.js?v=20261215b";
+import { LEGACY_DOCS } from "./migrate-data.js?v=20261215b";
+import { APP_SETTINGS } from "./firebase-config.js?v=20261215b";
+import { uploadToCloudinary, cloudinaryEnabled } from "./image.js?v=20261215b";
 
 export const summaryRef = () => doc(db, "meta", "summary");
 export const branchRef = (id) => doc(db, "branches", id);
@@ -413,7 +413,7 @@ export async function replenish(branchId, amount, note, profile, transferDate = 
   batch.update(branchRef(branchId), { balance: increment(amount) });
   batch.update(summaryRef(), { [`${branchId}.balance`]: increment(amount), [`${branchId}.lastReplenishAt`]: tAt });
   parts.forEach((p) => {
-    const paid = {}; p.idx.forEach((i) => (paid[`paidItems.${i}`] = replRef.id));
+    const paid = {}; p.idx.forEach((i) => { paid[`paidItems.${i}`] = replRef.id; paid[`paidDates.${i}`] = transferDate; });
     const hist = { action: "replenished", by: profile.name, role: "accounting", at: now, comment: `โอนชดเชย ${amount.toFixed(2)} บาท · วันที่โอน ${tTxt}${p.full ? "" : ` · เฉพาะบางรายการ (${p.idx.length}/${(p.r.items || []).length}) ยอด ${p.amt.toFixed(2)}`}` };
     batch.update(requestRef(p.r.id), p.full
       ? { ...paid, status: "replenished", replenishId: replRef.id, replenishedAt: tAt, transferDate, updatedAt: now, history: arrayUnion(hist) }
@@ -463,7 +463,7 @@ export async function undoReplenish(replenishId, reason, profile) {
   batch.update(branchRef(bid), { balance: increment(-amt) });
   batch.update(summaryRef(), { [`${bid}.balance`]: increment(-amt), [`${bid}.lastReplenishAt`]: prevAt });
   rd.reqs.forEach((r) => batch.update(requestRef(r.id), {
-    ...((r._idx || []).reduce((o, i) => ((o[`paidItems.${i}`] = null), o), {})),
+    ...((r._idx || []).reduce((o, i) => ((o[`paidItems.${i}`] = null), (o[`paidDates.${i}`] = null), o), {})),
     status: "approved", ...(r.replenishId === replenishId || !r._idx ? { replenishId: null, replenishedAt: null, transferDate: null } : {}), updatedAt: now,
     history: arrayUnion({ action: "edited", by: profile.name, role: "accounting", at: now, comment: `ยกเลิกการโอนชดเชยรอบ ${amt.toFixed(2)} บาท (คืนสถานะรอชดเชย)${reason ? " · " + reason : ""}` }),
   }));
