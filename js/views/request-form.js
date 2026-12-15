@@ -112,9 +112,13 @@ export default async function view(root, ctx, { params }) {
       syncTop();
       if (!form.items.length) return;
       if (editReq && !form.editReason.trim()) { $("#freason").classList.add("err"); $("#freason").focus(); return toast("กรุณาระบุเหตุผลที่แก้ไข", "warn"); }
+      // เดือนของเอกสาร (เลขที่/รายงาน) ต้องตรงกับเดือนที่เบิกจริง: ถ้าวันที่ในเอกสารคนละเดือนกับรายการแรก → ปรับเป็นวันที่ของรายการแรก
+      const dts = form.items.map((i) => i.date).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d || "")).sort();
+      const alignTo = dts.length && dts[0].slice(0, 7) !== String(form.date).slice(0, 7) ? dts[0] : "";
       const noRc = form.items.filter((i) => !(i.files || []).length).length;
-      const msg = `ยืนยันส่งใบเบิกยอดรวม ${baht(total())} (${form.items.length} รายการ)\n${editReq && editReq.status !== "returned" ? "ยอดคงเหลือจะปรับตามส่วนต่าง" : "ยอดคงเหลือจะถูกหักทันที"}` + (noRc ? `\n\n⚠️ มี ${noRc} รายการที่ไม่ได้แนบใบเสร็จ` : "");
+      const msg = `ยืนยันส่งใบเบิกยอดรวม ${baht(total())} (${form.items.length} รายการ)\n${editReq && editReq.status !== "returned" ? "ยอดคงเหลือจะปรับตามส่วนต่าง" : "ยอดคงเหลือจะถูกหักทันที"}` + (alignTo ? `\n\n📅 วันที่ในเอกสารคนละเดือนกับรายการ ระบบจะปรับเป็น ${thDate(alignTo)} (วันที่ของรายการแรก) เพื่อให้เอกสารและรายงานอยู่เดือนเดียวกับที่เบิก` : "") + (noRc ? `\n\n⚠️ มี ${noRc} รายการที่ไม่ได้แนบใบเสร็จ` : "");
       if (!(await confirmDialog(msg, { okText: "ส่งขออนุมัติ" }))) return;
+      if (alignTo) { form.date = alignTo; if ($("#fdate")) $("#fdate").value = alignTo; }
       try {
         const r = await busy(() => submitRequest(ctx.profile, ctx.branch, form, editReq, ctx.settings), "กำลังส่งใบเบิก…");
         submitted = true;

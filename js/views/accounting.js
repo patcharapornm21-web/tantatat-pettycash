@@ -1,7 +1,7 @@
 // Central Accounting Console — ภาพรวม 100 สาขาจาก Summary Document (อ่านแค่ 1 เอกสาร) + Real-time
 import { esc, baht, money, thDate, statusChip, debounce, branchLabel, isOpen, $, $$, round2 } from "../utils.js";
 import { pageHeader, toast, openModal, busy, friendlyError, isSoundOn, setSound, beep, confirmDialog } from "../ui.js";
-import { previewLegacy, importLegacy, resetImportedToPending, renumberBranchMonth, resetBranchData, seedBranches, updateBranchInfo, setBranchesOpen, saveSettings, subLatest, listUsers } from "../data.js";
+import { previewLegacy, importLegacy, resetImportedToPending, renumberBranchMonth, scanMonthMismatch, fixMonthMismatch, resetBranchData, seedBranches, updateBranchInfo, setBranchesOpen, saveSettings, subLatest, listUsers } from "../data.js";
 import { openReplenishModal } from "./replenish.js";
 import { APP_SETTINGS } from "../firebase-config.js";
 import { bus } from "../app.js";
@@ -203,8 +203,29 @@ export default async function view(root, ctx) {
         <span><b>อนุญาตให้ยอดเงินสดคงเหลือติดลบ</b><br><span class="small muted">กรณีสาขาสำรองจ่ายเอง แล้วบริษัทโอนชดเชยทั้งเดือนภายหลัง ถ้าปิด ระบบจะไม่ให้เบิกเกินยอดคงเหลือ</span></span></label>
       <hr style="border:0;border-top:1px solid #e2e8f0;margin:1rem 0">
       <b>เรียงเลขที่เอกสารใหม่ตามวันที่ในเอกสาร</b><div class="small muted" style="margin:.25rem 0 .5rem">ระบบเรียงให้อัตโนมัติทุกครั้งที่สาขาส่งใบใหม่ — ปุ่มนี้ใช้จัดเลขของใบเก่าที่สร้างไว้ก่อนอัปเดต (ทุกสาขาที่เปิด ตามเดือนที่เลือก)</div>
-      <div class="row" style="gap:.5rem"><input class="inp" id="c-rm" type="month" value="${new Date().toISOString().slice(0, 7)}" style="max-width:180px"><button class="btn ghost" id="c-rn"><span class="material-symbols-outlined">format_list_numbered</span>เรียงเลขใหม่</button></div><div class="small muted" id="c-rp"></div></div>
+      <div class="row" style="gap:.5rem"><input class="inp" id="c-rm" type="month" value="${new Date().toISOString().slice(0, 7)}" style="max-width:180px"><button class="btn ghost" id="c-rn"><span class="material-symbols-outlined">format_list_numbered</span>เรียงเลขใหม่</button></div><div class="small muted" id="c-rp"></div>
+      <hr style="border:0;border-top:1px solid #e2e8f0;margin:1rem 0">
+      <b>ตรวจ/ปรับเดือนของเอกสารให้ตรงกับวันที่รายการ</b><div class="small muted" style="margin:.25rem 0 .5rem">ใช้เมื่อสาขาเบิกเดือน พ.ย. แต่ลงวันที่เอกสารเป็น ธ.ค. ทำให้รายงานเดือน พ.ย. ไม่ขึ้นยอด — ระบบสแกนทุกใบ (อ่านไม่เกิน 3,000 ใบ) แล้วแสดงรายการที่เดือนไม่ตรงให้ตรวจก่อนกดปรับ ไม่กระทบยอดเงินและสถานะ แต่เลขที่เอกสารของเดือนที่เกี่ยวข้องจะถูกเรียงใหม่</div>
+      <button class="btn ghost" id="c-mm"><span class="material-symbols-outlined">manage_search</span>สแกนเดือนที่ไม่ตรง</button><div id="c-mmr" class="small" style="margin-top:.5rem"></div>
+    </div>
       <div class="modal-foot"><button class="btn ghost" data-close>ยกเลิก</button><button class="btn sky" id="c-go">บันทึก</button></div>`);
+    m.el.querySelector("#c-mm").onclick = async () => {
+      const box = m.el.querySelector("#c-mmr");
+      try {
+        const { list, scanned } = await busy(() => scanMonthMismatch(), "กำลังสแกนใบเบิก…");
+        if (!list.length) { box.innerHTML = `สแกน ${scanned} ใบ — <b>ไม่พบใบที่เดือนไม่ตรง</b> ✓`; return; }
+        box.innerHTML = `สแกน ${scanned} ใบ — พบ <b>${list.length}</b> ใบที่เดือนไม่ตรง
+          <div class="tbl-wrap" style="max-height:220px;overflow-y:auto;margin:.4rem 0"><table class="tbl"><thead><tr><th>เลขที่</th><th>สาขา</th><th>วันที่เอกสารเดิม</th><th>→ ปรับเป็น</th><th class="r">ยอด</th></tr></thead><tbody>
+          ${list.map((d) => `<tr><td><b>${esc(d.docNo)}</b></td><td>${esc(d.branchId)}</td><td>${esc(thDate(d.fromDate))}</td><td><b>${esc(thDate(d.toDate))}</b></td><td class="r num">${money(d.total)}</td></tr>`).join("")}</tbody></table></div>
+          <button class="btn ok" id="c-mmgo"><span class="material-symbols-outlined">build</span>ปรับ ${list.length} ใบ</button>`;
+        m.el.querySelector("#c-mmgo").onclick = async () => {
+          try {
+            const r = await busy(() => fixMonthMismatch(list, ctx.profile), "กำลังปรับเดือนและเรียงเลขใหม่…");
+            box.innerHTML = `ปรับแล้ว <b>${r.fixed}</b> ใบ · เรียงเลขใหม่ ${r.renumbered} กลุ่ม (สาขา+เดือน) ✓`; toast(`ปรับเดือนเอกสาร ${r.fixed} ใบเรียบร้อย`, "ok", 6000);
+          } catch (e) { console.error(e); toast(friendlyError(e), "err", 8000); }
+        };
+      } catch (e) { console.error(e); toast(friendlyError(e), "err", 8000); }
+    };
     m.el.querySelector("#c-rn").onclick = async () => {
       const ym = m.el.querySelector("#c-rm").value; if (!ym) return;
       const ids = Object.values(ctx.summary || {}).filter((x) => x && x.id && isOpen(x)).map((x) => x.id); let n = 0;

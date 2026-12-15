@@ -273,6 +273,38 @@ export async function renumberBranchMonth(bid, ym) {
   return map;
 }
 
+/** ฝ่ายบัญชี: หาใบเบิกที่ "เดือนของเอกสาร" ไม่ตรงกับเดือนของวันที่รายการแรก (เช่น เบิกเดือน พ.ย. แต่เอกสารลงวันที่ ธ.ค.) */
+export async function scanMonthMismatch() {
+  const s = await getDocs(query(collection(db, "requests"), limit(3000)));
+  const out = [];
+  s.docs.forEach((x) => {
+    const r = x.data();
+    if (r.status === "cancelled") return;
+    const dts = (r.items || []).map((i) => i.date).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d || "")).sort();
+    if (dts.length && dts[0].slice(0, 7) !== r.month) out.push({ id: x.id, docNo: r.docNo, branchId: r.branchId, branchName: r.branchName, status: r.status, total: r.total, fromMonth: r.month, fromDate: r.date, toDate: dts[0], toMonth: dts[0].slice(0, 7) });
+  });
+  return { list: out.sort((a, b) => (a.branchId + a.toMonth).localeCompare(b.branchId + b.toMonth)), scanned: s.size };
+}
+
+/** ปรับวันที่/เดือนของเอกสารตามที่สแกนได้ แล้วจัดเลขที่เอกสารของเดือนที่เกี่ยวข้องใหม่ (ไม่แตะยอดเงินและสถานะ) */
+export async function fixMonthMismatch(list, profile, onProgress) {
+  const now = Date.now(); const touched = new Set();
+  for (let i = 0; i < list.length; i += 200) {
+    const b = writeBatch(db);
+    list.slice(i, i + 200).forEach((d) => {
+      b.update(requestRef(d.id), {
+        date: d.toDate, month: d.toMonth, updatedAt: now,
+        history: arrayUnion({ action: "edited", by: profile.name, role: "accounting", at: now, comment: `ฝ่ายบัญชีปรับวันที่ในเอกสาร ${d.fromDate || "-"} → ${d.toDate} (ให้ตรงเดือนที่เบิกจริง)` }),
+      });
+      touched.add(d.branchId + "|" + d.fromMonth); touched.add(d.branchId + "|" + d.toMonth);
+    });
+    await b.commit();
+  }
+  let n = 0;
+  for (const k of touched) { const [bid, ym] = k.split("|"); await renumberBranchMonth(bid, ym); onProgress && onProgress(++n, touched.size); }
+  return { fixed: list.length, renumbered: touched.size };
+}
+
 /** สาขายกเลิกเอกสาร (เลขที่เอกสารยังคงอยู่ ไม่ถูกนำกลับมาใช้) — ต้องระบุเหตุผล */
 export async function cancelRequest(reqId, reason, profile) {
   if (!reason?.trim()) throw new Error("กรุณาระบุเหตุผลที่ยกเลิกเอกสาร");
@@ -345,10 +377,16 @@ export async function getApprovedUnpaid(branchId) {
   return s.docs.map((d) => ({ id: d.id, ...d.data() }));
 }
 
-export async function replenish(branchId, amount, note, profile, transferDate = "") {
+/** requestIds = รายการใบเบิกที่เลือกโอนชดเชยรอบนี้ (ไม่ส่ง = ทุกใบที่อนุมัติแล้วรอชดเชย) — ใบที่ไม่ได้เลือกยังคงเป็น "อนุมัติแล้ว" รอรอบถัดไป */
+export async function replenish(branchId, amount, note, profile, transferDate = "", requestIds = null) {
   amount = round2(amount);
   if (!(amount > 0)) throw new Error("จำนวนเงินต้องมากกว่า 0");
-  const unpaid = await getApprovedUnpaid(branchId);
+  let unpaid = await getApprovedUnpaid(branchId);
+  if (Array.isArray(requestIds)) {
+    const want = new Set(requestIds);
+    unpaid = unpaid.filter((u) => want.has(u.id)); // กรองเฉพาะที่ยังเป็น approved ของสาขานี้จริง (กันสถานะเปลี่ยนระหว่างเปิดหน้าต่าง)
+    if (unpaid.length !== want.size) throw new Error("ใบเบิกที่เลือกบางใบเปลี่ยนสถานะแล้ว (อาจถูกโอนชดเชย/ส่งกลับไปแล้ว) กรุณาปิดหน้าต่างแล้วเปิดใหม่");
+  }
   const replRef = doc(collection(db, "replenishments"));
   if (!transferDate) throw new Error("กรุณาระบุวันที่โอนเงิน");
   const now = Date.now();
