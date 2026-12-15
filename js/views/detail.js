@@ -1,12 +1,12 @@
-import { itemPay, esc, baht, money, thDate, dateRange, thDateTime, statusChip, STATUS, $, $$ } from "../utils.js?v=20261215b";
-import { subRequest, loadReceipts, decideRequest, decideItems, cancelRequest, attachReceipts, deleteRequest, getReplenishRound, undoReplenish, fixMonthMismatch } from "../data.js?v=20261215b";
-import { pageHeader, toast, busy, friendlyError, confirmDialog, openModal } from "../ui.js?v=20261215b";
-import { viewFile, thumbCell } from "./request-form.js?v=20261215b";
-import { openReplenishModal } from "./replenish.js?v=20261215b";
-import { bus } from "../app.js?v=20261215b";
-import { ensureSignature } from "../signature.js?v=20261215b";
-import { compressImage } from "../image.js?v=20261215b";
-import { APP_SETTINGS } from "../firebase-config.js?v=20261215b";
+import { itemPay, esc, baht, money, thDate, dateRange, thDateTime, statusChip, STATUS, $, $$ } from "../utils.js?v=20261215c";
+import { subRequest, loadReceipts, decideRequest, decideItems, cancelRequest, attachReceipts, deleteRequest, getReplenishRound, undoReplenish, fixMonthMismatch } from "../data.js?v=20261215c";
+import { pageHeader, toast, busy, friendlyError, confirmDialog, openModal } from "../ui.js?v=20261215c";
+import { viewFile, thumbCell } from "./request-form.js?v=20261215c";
+import { openReplenishModal } from "./replenish.js?v=20261215c";
+import { bus } from "../app.js?v=20261215c";
+import { ensureSignature } from "../signature.js?v=20261215c";
+import { compressImage } from "../image.js?v=20261215c";
+import { APP_SETTINGS } from "../firebase-config.js?v=20261215c";
 
 const ACTION_LABEL = { submit: "ส่งใบเบิก", resubmit: "แก้ไขและส่งใหม่", approved: "อนุมัติ", rejected: "ปฏิเสธ", returned: "ส่งกลับแก้ไข", replenished: "โอนชดเชย", edited: "แก้ไขและส่งอนุมัติใหม่", cancelled: "ยกเลิกเอกสาร", attached: "แนบไฟล์" };
 

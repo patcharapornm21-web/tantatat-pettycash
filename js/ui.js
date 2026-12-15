@@ -1,4 +1,4 @@
-import { esc } from "./utils.js?v=20261215b";
+import { esc } from "./utils.js?v=20261215c";
 
 // ---------- Toast + เสียงแจ้งเตือน ----------
 let soundOn = (() => { try { return localStorage.getItem("pc_sound") !== "off"; } catch { return true; } })();
