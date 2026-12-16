@@ -1,10 +1,10 @@
 // Central Accounting Console — ภาพรวม 100 สาขาจาก Summary Document (อ่านแค่ 1 เอกสาร) + Real-time
-import { esc, baht, money, thDate, statusChip, debounce, branchLabel, isOpen, $, $$, round2 } from "../utils.js?v=20261215e";
-import { pageHeader, toast, openModal, busy, friendlyError, isSoundOn, setSound, beep, confirmDialog } from "../ui.js?v=20261215e";
-import { previewLegacy, importLegacy, resetImportedToPending, renumberBranchMonth, scanMonthMismatch, fixMonthMismatch, resetBranchData, seedBranches, updateBranchInfo, setBranchesOpen, saveSettings, subLatest, listUsers } from "../data.js?v=20261215e";
-import { openReplenishModal } from "./replenish.js?v=20261215e";
-import { APP_SETTINGS } from "../firebase-config.js?v=20261215e";
-import { bus } from "../app.js?v=20261215e";
+import { esc, baht, money, thDate, statusChip, debounce, branchLabel, isOpen, $, $$, round2 } from "../utils.js?v=20261216a";
+import { pageHeader, toast, openModal, busy, friendlyError, isSoundOn, setSound, beep, confirmDialog } from "../ui.js?v=20261216a";
+import { previewLegacy, importLegacy, resetImportedToPending, renumberBranchMonth, scanMonthMismatch, fixMonthMismatch, resetBranchData, seedBranches, updateBranchInfo, setBranchesOpen, saveSettings, subLatest, listUsers } from "../data.js?v=20261216a";
+import { openReplenishModal } from "./replenish.js?v=20261216a";
+import { APP_SETTINGS } from "../firebase-config.js?v=20261216a";
+import { bus } from "../app.js?v=20261216a";
 
 const PAGE = 25;
 

@@ -9,11 +9,11 @@
 import {
   db, doc, collection, getDoc, getDocs, setDoc, updateDoc, deleteDoc, onSnapshot,
   query, where, orderBy, limit, increment, serverTimestamp, writeBatch, runTransaction, arrayUnion,
-} from "./fb.js?v=20261215e";
-import { makeDocNo, monthKey, round2, STATUS } from "./utils.js?v=20261215e";
-import { LEGACY_DOCS } from "./migrate-data.js?v=20261215e";
-import { APP_SETTINGS } from "./firebase-config.js?v=20261215e";
-import { uploadToCloudinary, cloudinaryEnabled } from "./image.js?v=20261215e";
+} from "./fb.js?v=20261216a";
+import { makeDocNo, monthKey, round2, STATUS } from "./utils.js?v=20261216a";
+import { LEGACY_DOCS } from "./migrate-data.js?v=20261216a";
+import { APP_SETTINGS } from "./firebase-config.js?v=20261216a";
+import { uploadToCloudinary, cloudinaryEnabled } from "./image.js?v=20261216a";
 
 export const summaryRef = () => doc(db, "meta", "summary");
 export const branchRef = (id) => doc(db, "branches", id);
@@ -197,6 +197,7 @@ export async function submitRequest(profile, branch, form, editReq = null, setti
       const cs = await tx.get(requestRef(editReq.id));
       if (!cs.exists()) throw new Error("ไม่พบใบเบิกนี้");
       cur = cs.data();
+      if (cur.paidItems && Object.values(cur.paidItems).some(Boolean)) throw new Error("ใบนี้มีรายการที่ฝ่ายบัญชีโอนชดเชยไปแล้วบางส่วน แก้ไขไม่ได้ กรุณาติดต่อฝ่ายบัญชี");
       if (!["pending", "returned", "approved"].includes(cur.status)) throw new Error("เอกสารนี้แก้ไขไม่ได้แล้ว (สถานะ: " + (STATUS[cur.status]?.label || cur.status) + ")");
     }
     const held = cur && cur.status !== "returned" ? cur.total : 0;
